@@ -8,6 +8,9 @@ import java.util.regex.Pattern;
 public final class LabelParser {
     private static final int[] SIZES = {630, 500, 450, 400, 355, 315, 250, 200, 160, 125, 100, 80};
     private static volatile VentCatalog catalog = VentCatalog.defaults();
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+    private static final Pattern TOTAL_WORDS = Pattern.compile("(?i)TOT(?:ALT)?|SAMMANLAGT|SUMMA|SUM|YHTEENS[AÄ]|YHT");
+    private static final Pattern FLOW_NUMBER = Pattern.compile("^([+-])?(\\d{1,4}(?:[.,]\\d{1,2})?)$");
     private static final Pattern AIR = Pattern.compile(
             "(?<![A-Z0-9])([+-])?\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)(?:\\s*(L\\s*/\\s*S|L/S|LS|M\\s*3\\s*/\\s*H|M³/H))?",
             Pattern.CASE_INSENSITIVE);
@@ -33,9 +36,7 @@ public final class LabelParser {
         }
         String s = text.replace('–', '-').replace('—', '-').replace('−', '-').replace('=', '-')
                 .replace('×', 'x').replace("’", "").replace("`", "").replace("´", "");
-        s = s.replaceAll("\\s+", " ").trim().toUpperCase(Locale.ROOT);
-        s = s.replaceAll("KS[O0]", "KSO");
-        s = s.replaceAll("KT[S5]", "KTS");
+        s = SPACES.matcher(s).replaceAll(" ").trim().toUpperCase(Locale.ROOT);
         s = s.replace("PEL1CAN", "PELICAN").replace("EAG1E", "EAGLE").replace("EAGIE", "EAGLE")
                 .replace("EACLE", "EAGLE").replace("DYK H", "DYKH").replace("CL1K", "CLIK")
                 .replace("KT5", "KTS").replace("KLS", "KTS").replace("K1S", "KTS")
@@ -48,6 +49,8 @@ public final class LabelParser {
             return null;
         }
         String raw = text.trim();
+        Vent preferred = VentFormats.parse(raw, x, y, confidence);
+        if (preferred != null) return preferred;
         String upper = raw.toUpperCase(Locale.ROOT);
         if (NOISE.matcher(raw).find() && !catalog.containsFolded(upper)) {
             return null;
@@ -133,6 +136,11 @@ public final class LabelParser {
         if (text == null || text.trim().isEmpty()) {
             return found;
         }
+        Vent preferred = VentFormats.parse(text, x, y, confidence);
+        if (preferred != null) {
+            found.add(preferred);
+            return found;
+        }
         String norm = normalize(text);
         Matcher match = catalog.productPattern().matcher(norm);
         java.util.List<Integer> starts = new java.util.ArrayList<Integer>();
@@ -161,9 +169,6 @@ public final class LabelParser {
     }
 
     public static String classify(String name, Double airflow, boolean signed) {
-        if (VentFormats.signOverrides() && signed && airflow != null && airflow.doubleValue() != 0) {
-            return airflow.doubleValue() < 0 ? "exhaust" : "supply";
-        }
         return catalog.classify(name, airflow, signed);
     }
 
@@ -172,11 +177,11 @@ public final class LabelParser {
             return null;
         }
         String s = normalize(text).replace(" ", "");
-        s = s.replaceAll("(?i)TOT(?:ALT)?|SAMMANLAGT|SUMMA|SUM|YHTEENS[AÄ]|YHT", "");
+        s = TOTAL_WORDS.matcher(s).replaceAll("");
         boolean cubic = s.contains("M3/H") || s.contains("M³/H");
         boolean hasUnit = s.contains("L/S") || s.contains("LS") || cubic;
         s = s.replace("L/S", "").replace("LS", "").replace("M3/H", "").replace("M³/H", "");
-        Matcher m = Pattern.compile("^([+-])?(\\d{1,4}(?:[.,]\\d{1,2})?)$").matcher(s);
+        Matcher m = FLOW_NUMBER.matcher(s);
         if (!m.matches()) {
             return null;
         }
@@ -221,7 +226,7 @@ public final class LabelParser {
         if (ranges > 1) {
             return false;
         }
-        if (VentFormats.active() && size.trim().matches("\\d+")) {
+        if (VentFormats.matches(raw) && size.trim().matches("\\d+")) {
             return true;
         }
         String letters = norm;

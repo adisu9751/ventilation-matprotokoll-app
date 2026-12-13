@@ -290,14 +290,23 @@ public final class ProtocolBuilder {
                 parsed.add(found);
             }
         }
-        boolean[] used = new boolean[leftover.size()];
+        LabelParser.Airflow[] flows = new LabelParser.Airflow[leftover.size()];
+        for (int i = 0; i < flows.length; i++) {
+            flows[i] = LabelParser.parseAirflowToken(leftover.get(i).text);
+        }
         List<Vent> vents = new ArrayList<Vent>();
         for (int n = 0; n < labels.size(); n++) {
             OcrToken token = labels.get(n);
+            boolean needsFlow = false;
+            boolean needsSign = false;
+            for (Vent v : parsed.get(n)) {
+                if (v.airflow == null) needsFlow = true;
+                if (v.kind == null) needsSign = true;
+            }
             int best = -1;
             double bestD = AIR_DIST;
-            for (int i = 0; i < leftover.size(); i++) {
-                if (used[i] || !LabelParser.isAirflowToken(leftover.get(i).text)) {
+            for (int i = 0; needsFlow && i < leftover.size(); i++) {
+                if (flows[i] == null || (needsSign && !flows[i].signed)) {
                     continue;
                 }
                 double d = distToLabel(token, leftover.get(i));
@@ -308,12 +317,14 @@ public final class ProtocolBuilder {
             }
             LabelParser.Airflow air = null;
             if (best >= 0) {
-                used[best] = true;
-                air = LabelParser.parseAirflowToken(leftover.get(best).text);
+                air = flows[best];
+                flows[best] = null;
             }
             for (Vent vent : parsed.get(n)) {
                 if (vent.airflow == null && air != null) {
-                    String kind = LabelParser.classify(vent.name, air.value, air.signed);
+                    String kind = air.signed && VentFormats.matches(vent.raw)
+                            ? (air.value < 0 ? "exhaust" : "supply")
+                            : LabelParser.classify(vent.name, air.value, air.signed);
                     if (kind == null) {
                         kind = vent.kind;
                     }
@@ -324,7 +335,7 @@ public final class ProtocolBuilder {
                     vent = new Vent(vent.name, kind, vent.size, Math.abs(air.value), vent.qty,
                             vent.x, vent.y, raw, vent.confidence);
                 }
-                vents.add(vent);
+                if (vent.kind != null) vents.add(vent);
             }
         }
         return dedupe(vents);

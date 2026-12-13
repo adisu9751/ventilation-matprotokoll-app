@@ -57,7 +57,6 @@ public class ExtractionService extends Service {
         STATE.needsSize = false;
         STATE.error = null;
         STATE.notes = new ArrayList<String>();
-        STATE.debug = "";
         STATE.xlsx = null;
         STATE.pending = new ArrayList<PendingSize>();
         STATE.sheets = null;
@@ -84,7 +83,6 @@ public class ExtractionService extends Service {
                                 }
                             });
                     STATE.notes = outcome.notes;
-                    STATE.debug = outcome.debug;
                     STATE.sheets = outcome.sheets;
                     STATE.template = outcome.template;
                     STATE.fromTemplate = outcome.fromTemplate;
@@ -146,7 +144,6 @@ public class ExtractionService extends Service {
         public volatile String currentName = "";
         public volatile String error;
         public volatile String filename = SheetNames.workbookFileName("matprotokoll");
-        public volatile String debug = "";
         public volatile byte[] xlsx;
         public volatile boolean needsSize;
         public volatile boolean fromTemplate;

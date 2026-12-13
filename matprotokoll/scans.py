@@ -139,7 +139,7 @@ def ocr_scan_page(page, engine, *, max_side: int = 5000, tile: int = 1300, overl
     t0 = time.perf_counter()
     raw = extract_scan_image(page)
     if raw is None:
-        # Poppler/Termux: rita sidan i begränsad upplösning.
+        # Poppler: rita sidan i begränsad upplösning.
         zoom = min(2.2, max_side / max(page.width, page.height))
         raw = page.render_clip((0, 0, page.width, page.height), zoom)
         render_s = time.perf_counter() - t0

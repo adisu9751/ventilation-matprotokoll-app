@@ -82,7 +82,7 @@ class PopplerPage(PdfPage):
 
     def render_clip(self, clip: tuple[float, float, float, float], zoom: float) -> Image.Image:
         if not shutil.which("pdftoppm"):
-            raise RuntimeError("pdftoppm saknas. I Termux: pkg install poppler")
+            raise RuntimeError("pdftoppm saknas.")
         dpi = max(72, int(round(zoom * 72)))
         scale = dpi / 72.0
         x0, y0, x1, y1 = clip
@@ -127,7 +127,7 @@ class PopplerPage(PdfPage):
 class PopplerDocument(PdfDocument):
     def __init__(self, path: Path):
         if not shutil.which("pdftotext") or not shutil.which("pdfinfo"):
-            raise RuntimeError("Poppler saknas (pdftotext/pdfinfo). I Termux: pkg install poppler")
+            raise RuntimeError("Poppler saknas (pdftotext/pdfinfo).")
         self.path = path
         self._pages = _poppler_pages(self)
 

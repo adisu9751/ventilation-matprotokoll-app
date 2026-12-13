@@ -20,16 +20,6 @@
         android:textSize="@dimen/body_text"
         android:textStyle="bold" />
 
-    <ImageButton
-        android:id="@+id/viewFile"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/bg_button_secondary"
-        android:contentDescription="@string/view_file"
-        android:padding="14dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_eye" />
 
     <Button
         android:id="@+id/remove"

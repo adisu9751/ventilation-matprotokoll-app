@@ -1,85 +1,73 @@
 package fi.nyja.ventapp.engine;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/**
- * Layout learned from one vent example, such as "Eagle fg 125-ro" and "+27" on the next line.
- * The name in the example is only a sample. Any catalog name can use the same shape.
- * A signed airflow decides tilluft or frånluft. Without a sign, the catalog decides.
- */
+/** A user example is a hint. Never treat user input as a regular expression. */
 public final class VentFormats {
-    public static final class Derived {
-        public final String example;
-        public final boolean signed;
+    private static final Pattern LABEL = Pattern.compile(
+            "^([\\p{L}][\\p{L}_.]*+)([^\\d]*?)(\\d{2,4})([^\\d]*?)"
+            + "(?:\\s*([+-]\\s*\\d{1,4}(?:[.,]\\d+)?(?:\\s*(?:L/S|M³/H|M3/H))?))?$");
+    private static volatile Derived preferred;
 
-        Derived(String example, boolean signed) {
-            this.example = example;
-            this.signed = signed;
+    public static final class Derived {
+        final String name;
+        final String prefix;
+        final String suffix;
+        final boolean nameOnly;
+
+        Derived(Matcher m, boolean nameOnly) {
+            name = m.group(1).replaceFirst("[-.]+$", "");
+            prefix = m.group(1) + m.group(2);
+            suffix = m.group(4).trim();
+            this.nameOnly = nameOnly;
+        }
+
+        boolean matches(Matcher m) {
+            if (nameOnly) return name.equals(m.group(1));
+            return prefix.equals(m.group(1) + m.group(2)) && suffix.equals(m.group(4).trim());
         }
     }
 
-    private static volatile boolean active;
-    private static volatile boolean signOverrides;
-
-    private VentFormats() {
-    }
+    private VentFormats() {}
 
     public static void use(String example) {
-        if (example == null || example.trim().isEmpty()) {
-            active = false;
-            signOverrides = false;
-            return;
-        }
-        Derived derived = derive(example);
-        active = derived != null;
-        signOverrides = derived != null && derived.signed;
+        preferred = derive(example);
     }
 
     public static boolean active() {
-        return active;
-    }
-
-    public static boolean signOverrides() {
-        return signOverrides;
+        return preferred != null;
     }
 
     public static Derived derive(String example) {
-        List<String> lines = lines(example);
-        if (lines.isEmpty() || lines.size() > 2) {
-            return null;
-        }
-        Vent vent = LabelParser.parse(lines.get(0), 0, 0, 1);
-        if (vent == null || vent.size == null || !vent.size.matches("\\d+")) {
-            return null;
-        }
-        boolean signed = false;
-        if (lines.size() == 2) {
-            LabelParser.Airflow air = LabelParser.parseAirflowToken(lines.get(1));
-            if (air == null || !air.signed) {
-                return null;
-            }
-            signed = true;
-        }
-        String stored = lines.get(0);
-        if (lines.size() == 2) {
-            stored = stored + "\n" + lines.get(1);
-        }
-        return new Derived(stored, signed);
+        if (example == null || example.length() > 256) return null;
+        String text = LabelParser.normalize(example);
+        boolean nameOnly = text.matches("[\\p{L}]{2,40}");
+        Matcher m = LABEL.matcher(nameOnly ? text + " 125" : text);
+        return m.matches() ? new Derived(m, nameOnly) : null;
     }
 
-    private static List<String> lines(String example) {
-        List<String> lines = new ArrayList<String>();
-        if (example == null) {
-            return lines;
-        }
-        String[] split = example.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
-        for (int i = 0; i < split.length; i++) {
-            String line = split[i].trim().replaceAll("[ \\t]+", " ");
-            if (!line.isEmpty()) {
-                lines.add(line);
-            }
-        }
-        return lines;
+    static boolean matches(String raw) {
+        Derived hint = preferred;
+        if (hint == null || raw == null || raw.length() > 256) return false;
+        Matcher m = LABEL.matcher(LabelParser.normalize(raw));
+        return m.matches() && hint.matches(m);
+    }
+
+    static Vent parse(String raw, double x, double y, double confidence) {
+        Derived hint = preferred;
+        if (hint == null || raw.length() > 256) return null;
+        Matcher m = LABEL.matcher(LabelParser.normalize(raw));
+        if (!m.matches() || !hint.matches(m)) return null;
+        LabelParser.Airflow flow = LabelParser.parseAirflowToken(m.group(5));
+        String catalogKind = LabelParser.current().classify(hint.name, null, false);
+        String kind = catalogKind;
+        if (flow != null && flow.signed) kind = flow.value < 0 ? "exhaust" : "supply";
+        // An unknown product needs a signed flow, possibly on the next line.
+        String name = catalogKind != null
+                ? LabelParser.current().storeName(hint.name) : hint.name.toLowerCase(Locale.ROOT);
+        return new Vent(name, kind, m.group(3), flow == null ? null : Math.abs(flow.value),
+                1, x, y, raw, confidence);
     }
 }

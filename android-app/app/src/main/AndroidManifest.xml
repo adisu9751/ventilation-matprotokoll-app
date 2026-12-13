@@ -53,10 +53,6 @@
             android:process=":crash" />
 
         <activity
-            android:name=".PreviewActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".VentNamesActivity"
             android:exported="false" />
 
@@ -74,10 +70,6 @@
 
         <activity
             android:name=".ReportActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".OcrLogActivity"
             android:exported="false" />
 
         <provider

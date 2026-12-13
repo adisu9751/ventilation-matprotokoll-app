@@ -3,7 +3,7 @@
     <string name="app_name">Mittauspöytäkirja</string>
     <string name="excel_label">Excel-tiedoston nimi</string>
     <string name="excel_hint">esim. mittauspoytakirja.xlsx</string>
-    <string name="pick_pdfs">Valitse PDF-piirustukset</string>
+    <string name="pick_pdfs">Valitse PDF tai kuva</string>
     <string name="take_photo">Ota kuva</string>
     <string name="vent_names">Venttiilien nimet</string>
     <string name="room_formats">Huonemuoto</string>
@@ -16,12 +16,11 @@
     <string name="room_trial_hint">Kirjoita yksi tai kaksi riviä</string>
     <string name="read_setup_room_title">Huonemuoto</string>
     <string name="read_setup_room_help">Esimerkki ennen lukua.</string>
-    <string name="read_setup_vent_title">Päätelaitteen muoto</string>
-    <string name="read_setup_vent_help">Kirjoita esimerkki päätelaitteen tekstistä. Plus on tuloilma ja miinus poistoilma. Koko on numero, ja sanat kuten fg tai -ro ohitetaan.</string>
+    <string name="read_setup_vent_title">Venttiilin muoto (valinnainen)</string>
+    <string name="read_setup_vent_help">Kirjoita esimerkki piirustuksesta tai jätä tyhjäksi. Kokeilemme ensin esimerkkiäsi ja etsimme aina myös tavalliset venttiilit.</string>
     <string name="read_setup_next">Seuraava</string>
     <string name="read_setup_start">Aloita luku</string>
     <string name="vent_example_hint">Eagle fg 125-ro\n+27</string>
-    <string name="vent_example_invalid">Kirjoita nimi, koko ja merkki, esimerkiksi +27 tai -27.</string>
     <string name="size_review_title">Koko</string>
     <string name="size_review_help">Sovellus löysi nämä päätelaitteet, mutta koko on epäselvä. Kirjoita koko, jos rivi tulee pöytäkirjaan. Jätä tyhjäksi, jos rivi ohitetaan.</string>
     <string name="size_hint">Koko, esim. 250</string>
@@ -42,22 +41,12 @@
     <string name="list_heading">Valitut piirustukset</string>
     <string name="empty_list">Piirustuksia ei ole vielä valittu.</string>
     <string name="remove">Poista</string>
-    <string name="view_file">Näytä tiedosto</string>
-    <string name="close_preview">Sulje</string>
-    <string name="no_viewer">Mikään sovellus ei voi näyttää tätä tiedostoa.</string>
-    <string name="preview_failed">Tiedostoa ei voitu näyttää.</string>
-    <string name="page_label">Sivu %1$d / %2$d</string>
-    <string name="prev_page">Edellinen</string>
-    <string name="next_page">Seuraava</string>
     <string name="append_existing">Lisää olemassa olevaan Excel-tiedostoon (uusi välilehti)</string>
     <string name="new_workbook_hint">Uusi Excel-tiedosto yllä olevasta nimestä, yksi välilehti piirustusta kohti.</string>
     <string name="existing_chosen">Valittu tiedosto: %1$s</string>
-    <string name="start">Aloita</string>
+    <string name="start">Seuraava – venttiilin muoto</string>
     <string name="need_name_and_drawings">Kirjoita Excel-tiedoston nimi ja valitse vähintään yksi piirustus.</string>
-    <string name="download">Lataa Excel</string>
-    <string name="show_ocr">Näytä luettu teksti</string>
-    <string name="ocr_empty">Ei vielä lukua. Paina ensin Aloita.</string>
-    <string name="ocr_saved">Teksti tallennettiin Lataukset-kansioon nimellä ventapp-ocr.txt.</string>
+    <string name="download">Tallenna Excel-tiedosto</string>
     <string name="status_idle">Ei aloitettu</string>
     <string name="eta_idle">Arvioitu aika jäljellä: –</string>
     <string name="name_required">Kirjoita Excel-tiedoston nimi.</string>
@@ -97,4 +86,6 @@
     <string name="report_drop">Ei pidä olla mukana</string>
     <string name="report_missing">Lisää puuttuva rivi</string>
     <string name="report_save">Tallenna ja tee Excel uudelleen</string>
+    <string name="finished">Valmis! Tallenna Excel-tiedosto.</string>
+    <string name="review_notes">Valmis – tarkista ilmoitukset</string>
 </resources>

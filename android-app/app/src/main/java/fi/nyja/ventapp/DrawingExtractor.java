@@ -35,17 +35,15 @@ public final class DrawingExtractor {
     public static final class Outcome {
         public final byte[] xlsx;
         public final List<String> notes;
-        public final String debug;
         public final List<ProtocolXlsx.DrawingSheet> sheets;
         public final List<PendingSize> pending;
         public final byte[] template;
         public final boolean fromTemplate;
 
-        public Outcome(byte[] xlsx, List<String> notes, String debug, List<ProtocolXlsx.DrawingSheet> sheets,
+        public Outcome(byte[] xlsx, List<String> notes, List<ProtocolXlsx.DrawingSheet> sheets,
                 List<PendingSize> pending, byte[] template, boolean fromTemplate) {
             this.xlsx = xlsx;
             this.notes = notes;
-            this.debug = debug == null ? "" : debug;
             this.sheets = sheets;
             this.pending = pending;
             this.template = template;
@@ -69,14 +67,12 @@ public final class DrawingExtractor {
         List<PendingSize> pending = new ArrayList<PendingSize>();
         List<String> notes = new ArrayList<String>();
         List<String> usedNames = new ArrayList<String>();
-        StringBuilder debug = new StringBuilder();
         int count = drawings.size();
         try {
             for (int i = 0; i < count; i++) {
                 DrawingEntry entry = drawings.get(i);
                 final int index = i;
                 try {
-                    int mark = debug.length();
                     ocr.resetCounts();
                     List<OcrToken> tokens = readDrawing(context, ocr, entry, new TileProgress() {
                         @Override
@@ -85,7 +81,7 @@ public final class DrawingExtractor {
                                 progress.onProgress(index, count, fraction, entry.name);
                             }
                         }
-                    }, debug, notes);
+                    }, notes);
                     List<Room> rooms = ProtocolBuilder.roomsFromTokens(tokens);
                     List<Vent> vents = ProtocolBuilder.ventsFromTokens(tokens);
                     ProtocolBuilder.Prepared prepared = ProtocolBuilder.prepare(rooms, vents);
@@ -94,25 +90,6 @@ public final class DrawingExtractor {
                     for (int p = 0; p < prepared.pending.size(); p++) {
                         pending.add(prepared.pending.get(p).atSheet(sheetIndex));
                     }
-                    int unsure = 0;
-                    for (ProtocolRow row : rows) {
-                        if (row.unsure) {
-                            unsure++;
-                        }
-                    }
-                    String summary = "Sammanfattning " + (entry.name == null ? "" : entry.name) + "\n"
-                            + "OCR-rutor: " + ocr.boxes + "\n"
-                            + "OCR-texter: " + ocr.recognized + "\n"
-                            + "OCR-kvar: " + ocr.kept + "\n"
-                            + "rum: " + rooms.size() + "\n"
-                            + "don: " + vents.size() + "\n"
-                            + "osäkra: " + unsure + "\n"
-                            + "storlek frågas: " + prepared.pending.size() + "\n\n";
-                    debug.insert(mark, summary);
-                    debug.append("rum: ").append(rooms.size()).append("\n");
-                    debug.append("don: ").append(vents.size()).append("\n");
-                    debug.append("osäkra: ").append(unsure).append("\n");
-                    debug.append("storlek frågas: ").append(prepared.pending.size()).append("\n\n");
                     if (rooms.isEmpty() && vents.isEmpty()) {
                         if (ocr.boxes == 0) {
                             notes.add(entry.name + ": OCR hittade 0 rutor. Ingen text att tolka.");
@@ -144,7 +121,7 @@ public final class DrawingExtractor {
             throw new IllegalStateException("Ingen ritning kunde läsas.");
         }
         byte[] xlsx = pending.isEmpty() ? ProtocolXlsx.build(base, sheets, fromTemplate) : null;
-        return new Outcome(xlsx, notes, debug.toString(), sheets, pending, base, fromTemplate);
+        return new Outcome(xlsx, notes, sheets, pending, base, fromTemplate);
     }
 
     private static PpOcr openOcr(Context context) throws Exception {
@@ -154,11 +131,10 @@ public final class DrawingExtractor {
     }
 
     private static List<OcrToken> readDrawing(Context context, PpOcr ocr, DrawingEntry entry, TileProgress progress,
-            StringBuilder debug, List<String> notes) throws Exception {
-        debug.append("== ").append(entry.name == null ? "ritning" : entry.name).append("\n");
+            List<String> notes) throws Exception {
         List<OcrToken> tokens;
         if (DrawingEntry.KIND_PHOTO.equals(entry.kind) && entry.photoPath != null) {
-            tokens = readBitmapFile(ocr, entry.photoPath, progress, debug);
+            tokens = readBitmapFile(ocr, entry.photoPath, progress);
         } else {
             Uri uri = Uri.parse(entry.uri);
             String name = entry.name == null ? "" : entry.name.toLowerCase();
@@ -168,7 +144,7 @@ public final class DrawingExtractor {
                     throw new IllegalStateException("Kunde inte öppna PDF:en.");
                 }
                 try {
-                    tokens = readPdf(context, ocr, fd, progress, debug, notes, entry.name);
+                    tokens = readPdf(context, ocr, fd, progress, notes, entry.name);
                 } finally {
                     fd.close();
                 }
@@ -183,21 +159,17 @@ public final class DrawingExtractor {
                     throw new IllegalStateException("Bilden gick inte att läsa.");
                 }
                 try {
-                    tokens = readBitmap(ocr, bitmap, progress, debug);
+                    tokens = readBitmap(ocr, bitmap, progress);
                 } finally {
                     bitmap.recycle();
                 }
             }
         }
         List<OcrToken> prepared = TokenCleanup.prepare(tokens);
-        debug.append("rutor=").append(tokens.size()).append(" efter sammanslagning=").append(prepared.size()).append("\n");
-        for (OcrToken token : prepared) {
-            debug.append(token.text).append("\n");
-        }
         return prepared;
     }
 
-    private static List<OcrToken> readBitmapFile(PpOcr ocr, String path, TileProgress progress, StringBuilder debug)
+    private static List<OcrToken> readBitmapFile(PpOcr ocr, String path, TileProgress progress)
             throws Exception {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
@@ -212,23 +184,21 @@ public final class DrawingExtractor {
         if (bitmap == null) {
             throw new IllegalStateException("Fotot gick inte att läsa.");
         }
-        debug.append("foto ").append(bitmap.getWidth()).append("x").append(bitmap.getHeight())
-                .append(" sample=").append(sample).append("\n");
         try {
-            return readBitmap(ocr, bitmap, progress, debug);
+            return readBitmap(ocr, bitmap, progress);
         } finally {
             bitmap.recycle();
         }
     }
 
-    private static List<OcrToken> readBitmap(PpOcr ocr, Bitmap bitmap, TileProgress progress, StringBuilder debug)
+    private static List<OcrToken> readBitmap(PpOcr ocr, Bitmap bitmap, TileProgress progress)
             throws Exception {
         float pointsPerPixel = 1000f / Math.max(bitmap.getWidth(), bitmap.getHeight());
-        return readTiled(ocr, bitmap, pointsPerPixel, 0, progress, debug);
+        return readTiled(ocr, bitmap, pointsPerPixel, 0, progress);
     }
 
     private static List<OcrToken> readPdf(Context context, PpOcr ocr, ParcelFileDescriptor fd, TileProgress progress,
-            StringBuilder debug, List<String> notes, String drawingName) throws Exception {
+            List<String> notes, String drawingName) throws Exception {
         List<OcrToken> tokens = new ArrayList<OcrToken>();
         String label = drawingName == null ? "PDF" : drawingName;
         try {
@@ -248,22 +218,13 @@ public final class DrawingExtractor {
             if (text.error != null) {
                 String message = label + ": textlagret kunde inte läsas: " + text.error;
                 notes.add(message);
-                debug.append(message).append("\n");
-                debug.append("textlager: 0 ord\n");
             } else {
                 tokens.addAll(text.tokens);
-                debug.append("textlager: ").append(text.tokens.size()).append(" ord\n");
-                if (text.tokens.isEmpty()) {
-                    debug.append("textlager tomt, OCR används\n");
-                }
             }
         } catch (Exception ex) {
             String message = label + ": textlagret kunde inte läsas: " + message(ex);
             notes.add(message);
-            debug.append(message).append("\n");
-            debug.append("textlager: 0 ord\n");
         }
-        int beforeOcr = tokens.size();
         try {
             PdfRenderer renderer = new PdfRenderer(fd);
             try {
@@ -275,9 +236,6 @@ public final class DrawingExtractor {
                     float scale = 300f / 72f;
                     int fullW = Math.max(1, Math.round(page.getWidth() * scale));
                     int fullH = Math.max(1, Math.round(page.getHeight() * scale));
-                    debug.append("pdf sida ").append(p + 1).append(" skala=").append(scale)
-                            .append(" px=").append(fullW).append("x").append(fullH)
-                            .append(" text8pt=").append(Math.round(8f * scale)).append("px\n");
                     int tile = 960;
                     int overlap = 280;
                     int step = Math.max(1, tile - overlap);
@@ -308,7 +266,6 @@ public final class DrawingExtractor {
                             } catch (Exception ex) {
                                 String message = label + ": OCR-rutan misslyckades: " + message(ex);
                                 notes.add(message);
-                                debug.append(message).append("\n");
                             }
                             bitmap.recycle();
                             if (progress != null) {
@@ -323,24 +280,20 @@ public final class DrawingExtractor {
             } finally {
                 renderer.close();
             }
-            debug.append("OCR-rutor: ").append(tokens.size() - beforeOcr).append("\n");
         } catch (Exception ex) {
             String message = label + ": sidan kunde inte ritas: " + message(ex);
             notes.add(message);
-            debug.append(message).append("\n");
-            debug.append("OCR-rutor: ").append(tokens.size() - beforeOcr).append("\n");
         }
         return tokens;
     }
 
     private static List<OcrToken> readTiled(PpOcr ocr, Bitmap bitmap, float pointsPerPixel, float yShift,
-            TileProgress progress, StringBuilder debug) throws Exception {
+            TileProgress progress) throws Exception {
         int tile = 960;
         int overlap = 240;
         int step = tile - overlap;
         int tilesX = Math.max(1, (bitmap.getWidth() + step - 1) / step);
         int tilesY = Math.max(1, (bitmap.getHeight() + step - 1) / step);
-        debug.append("bildrutor ").append(tilesX).append("x").append(tilesY).append("\n");
         List<OcrToken> tokens = new ArrayList<OcrToken>();
         int total = Math.max(1, tilesX * tilesY);
         int done = 0;
