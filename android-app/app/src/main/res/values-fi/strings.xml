@@ -48,7 +48,7 @@
     <string name="starting">Käynnistetään lukua…</string>
     <string name="start_error">Lukua ei voitu aloittaa. Yritä uudelleen.</string>
     <string name="need_name_and_drawings">Kirjoita Excel-tiedoston nimi ja valitse vähintään yksi piirustus.</string>
-    <string name="download">Tallenna Excel-tiedosto</string>
+    <string name="download">Avaa Excel-tiedosto</string>
     <string name="status_idle">Ei aloitettu</string>
     <string name="eta_idle">Arvioitu aika jäljellä: –</string>
     <string name="name_required">Kirjoita Excel-tiedoston nimi.</string>
@@ -88,10 +88,18 @@
     <string name="report_drop">Ei pidä olla mukana</string>
     <string name="report_missing">Lisää puuttuva rivi</string>
     <string name="report_save">Tallenna ja tee Excel uudelleen</string>
-    <string name="finished">Valmis! Tallenna Excel-tiedosto.</string>
+    <string name="finished">Valmis! Voit avata Excel-tiedoston.</string>
     <string name="review_notes">Valmis – tarkista ilmoitukset</string>
-    <string name="cancel_read">Keskeytä luku</string>
+    <string name="cancel_read">Keskeytä haku</string>
     <string name="review_sizes">Tarkista koot</string>
-    <string name="review_needed">Tarkista tai ohita epävarmat koot ennen tallennusta.</string>
+    <string name="review_needed">Valmis. %1$d venttiiliä odottaa koon tarkistusta ennen lisäämistä.</string>
     <string name="finalizing">Viimeistellään…</string>
+    <string name="phase_scan">Luetaan piirustuksia</string>
+    <string name="phase_rooms">Etsitään huoneita</string>
+    <string name="phase_vents">Etsitään venttiilejä</string>
+    <string name="phase_pair">Yhdistetään venttiilit huoneisiin</string>
+    <string name="phase_excel">Luodaan Excel-tiedostoa</string>
+    <string name="read_error">Luku epäonnistui.</string>
+    <string name="memory_error">Muisti ei riittänyt. Kokeile pienempää piirustusta.</string>
+    <string name="no_excel">Tiedosto tallennettiin. Asenna Excel-tiedostoja avaava sovellus.</string>
 </resources>

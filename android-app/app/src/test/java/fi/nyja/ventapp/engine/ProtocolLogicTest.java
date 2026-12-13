@@ -862,10 +862,14 @@ public class ProtocolLogicTest {
         int save = main.indexOf("VentFormatStore.save(");
         assertTrue(save > 0 && main.indexOf("startForegroundService(intent)") > save);
         assertTrue(main.contains("R.string.cancel_read"));
-        assertTrue(main.contains("R.string.review_sizes"));
+        assertTrue(layout.contains("@string/review_sizes"));
+        assertTrue(main.contains("R.id.reviewSizes"));
+        assertTrue(main.contains("R.drawable.bg_cancel"));
+        assertTrue(main.contains("startActivity(view)"));
         String manifest = new String(java.nio.file.Files.readAllBytes(
                 java.nio.file.Paths.get("src/main/AndroidManifest.xml")), StandardCharsets.UTF_8);
         assertFalse(manifest.contains("android.permission.CAMERA"));
+        assertTrue(manifest.contains("android.permission.WAKE_LOCK"));
     }
 
     @Test

@@ -156,16 +156,9 @@ public class MainActivity extends Activity {
                 start();
             }
         });
-        downloadButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (ExtractionService.state().needsSize) {
-                    startActivityForResult(new Intent(MainActivity.this, SizeReviewActivity.class), REQ_SIZES);
-                } else {
-                    saveExcel();
-                }
-            }
-        });
+        downloadButton.setOnClickListener(v -> saveExcel());
+        findViewById(R.id.reviewSizes).setOnClickListener(v ->
+                startActivityForResult(new Intent(this, SizeReviewActivity.class), REQ_SIZES));
         ventExample = findViewById(R.id.ventExample);
         ventExample.setText(VentFormatStore.load(this));
 
@@ -422,11 +415,20 @@ public class MainActivity extends Activity {
         formError.setText("");
         done = false;
         showResultActions(false);
+        startButton.setTag(true);
+        startButton.setBackgroundResource(R.drawable.bg_cancel);
+        startButton.setText(R.string.cancel_read);
         startButton.setEnabled(false);
         Intent intent = new Intent(this, ExtractionService.class);
         intent.putExtra(ExtractionService.EXTRA_EXCEL, SheetNames.workbookFileName(nameFromField()));
         intent.putExtra(ExtractionService.EXTRA_EXISTING, existingWorkbookUri);
         intent.putParcelableArrayListExtra(ExtractionService.EXTRA_ITEMS, new ArrayList<DrawingEntry>(entries));
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && !getPreferences(MODE_PRIVATE).getBoolean("askedNotifications", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("askedNotifications", true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 28);
+        }
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 startForegroundService(intent);
@@ -455,25 +457,14 @@ public class MainActivity extends Activity {
             int percent = (int) Math.max(0, Math.min(99, overall * 100f));
             progressBar.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.VISIBLE);
-            etaView.setVisibility(overall < 0.02f || overall >= 1f ? View.GONE : View.VISIBLE);
+            etaView.setVisibility(overall < 0.02f || state.fraction >= .78f ? View.GONE : View.VISIBLE);
             progressBar.setProgress(percent);
-            statusView.setText(overall >= 1f ? getString(R.string.finalizing) : "Läser fil " + (state.fileIndex + 1) + " av " + Math.max(state.fileCount, 1));
+            String phase = state.currentName.isEmpty() ? getString(R.string.starting) : state.currentName;
+            statusView.setText(phase + " · " + (state.fileIndex + 1) + "/" + total + " · " + percent + "%");
             long elapsed = Math.max(1, SystemClock.elapsedRealtime() - state.startedAt);
             long remaining = overall < 0.02f ? 0 : (long) (elapsed * (1f - overall) / overall);
             long seconds = (remaining + 999) / 1000;
             etaView.setText("Beräknad tid kvar: " + (seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + (seconds % 60));
-            return;
-        }
-        if (state.done && state.needsSize && state.xlsx == null) {
-            progressBar.setVisibility(View.GONE);
-            statusView.setVisibility(View.VISIBLE);
-            etaView.setVisibility(View.GONE);
-            statusView.setText(R.string.review_needed);
-            showResultActions(false);
-            downloadButton.setText(R.string.review_sizes);
-            downloadButton.setEnabled(true);
-            downloadButton.setVisibility(View.VISIBLE);
-            refreshStartState();
             return;
         }
         if (state.done && state.xlsx != null) {
@@ -490,7 +481,9 @@ public class MainActivity extends Activity {
                     }
                 }
             }
-            statusView.setText(problem ? R.string.review_notes : R.string.finished);
+            statusView.setText(state.needsSize
+                    ? getString(R.string.review_needed, state.pending.size())
+                    : getString(problem ? R.string.review_notes : R.string.finished));
             showResultActions(true);
             refreshStartState();
             if (state.notes != null && !state.notes.isEmpty()) {
@@ -525,9 +518,11 @@ public class MainActivity extends Activity {
             view.setDataAndType(uri, XLSX_MIME);
             view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             view.setClipData(ClipData.newRawUri("excel", uri));
-            Intent chooser = Intent.createChooser(view, "Öppna Excel");
-            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(chooser);
+            try {
+                startActivity(view);
+            } catch (android.content.ActivityNotFoundException missing) {
+                Toast.makeText(this, R.string.no_excel, Toast.LENGTH_LONG).show();
+            }
         } catch (Exception ex) {
             Toast.makeText(this, ex.getMessage() == null ? "Kunde inte spara Excel-filen." : ex.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -570,6 +565,8 @@ public class MainActivity extends Activity {
 
 
     private void showResultActions(boolean ready) {
+        findViewById(R.id.reviewSizes).setVisibility(ready && ExtractionService.state().needsSize
+                ? View.VISIBLE : View.GONE);
         downloadButton.setText(R.string.download);
         downloadButton.setEnabled(ready);
         downloadButton.setVisibility(ready ? View.VISIBLE : View.GONE);
@@ -579,6 +576,10 @@ public class MainActivity extends Activity {
     private void refreshStartState() {
         boolean busy = ExtractionService.state().running;
         startButton.setEnabled(true);
+        if (!Boolean.valueOf(busy).equals(startButton.getTag())) {
+            startButton.setTag(busy);
+            startButton.setBackgroundResource(busy ? R.drawable.bg_cancel : R.drawable.bg_button_primary);
+        }
         findViewById(R.id.pickPdfs).setVisibility(entries.isEmpty() || busy ? View.GONE : View.VISIBLE);
         ventExample.setEnabled(!busy);
         appendExisting.setEnabled(!busy);

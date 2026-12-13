@@ -12,7 +12,10 @@ public final class TokenCleanup {
 
     public static List<OcrToken> prepare(List<OcrToken> tokens) {
         List<OcrToken> unique = new ArrayList<OcrToken>();
+        // Only tokens with the same spelling can be duplicates across tiles.
+        java.util.Map<String, List<OcrToken>> seen = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (OcrToken token : tokens) {
+            if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
             String trimmed = LatinScript.clean(token.text).trim();
             if (!trimmed.equals(token.text)) {
                 token = new OcrToken(trimmed, token.x, token.y, token.confidence, token.w, token.h);
@@ -21,13 +24,19 @@ public final class TokenCleanup {
                 continue;
             }
             boolean duplicate = false;
-            for (OcrToken kept : unique) {
+            List<OcrToken> matches = seen.get(trimmed);
+            if (matches == null) {
+                matches = new ArrayList<>();
+                seen.put(trimmed, matches);
+            }
+            for (OcrToken kept : matches) {
                 if (kept.text.equalsIgnoreCase(token.text) && dist(kept, token) < 20) {
                     duplicate = true;
                     break;
                 }
             }
             if (!duplicate) {
+                matches.add(token);
                 unique.add(token);
             }
         }

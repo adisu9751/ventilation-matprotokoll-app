@@ -79,12 +79,15 @@ public final class DrawingExtractor {
                         @Override
                         public void onTile(float fraction) {
                             if (progress != null) {
-                                progress.onProgress(index, count, fraction, entry.name);
+                                progress.onProgress(index, count, fraction * 0.78f, context.getString(R.string.phase_scan));
                             }
                         }
                     }, notes);
+                    if (progress != null) progress.onProgress(index, count, .82f, context.getString(R.string.phase_rooms));
                     List<Room> rooms = ProtocolBuilder.roomsFromTokens(tokens);
+                    if (progress != null) progress.onProgress(index, count, .90f, context.getString(R.string.phase_vents));
                     List<Vent> vents = ProtocolBuilder.ventsFromTokens(tokens);
+                    if (progress != null) progress.onProgress(index, count, .95f, context.getString(R.string.phase_pair));
                     ProtocolBuilder.Prepared prepared = ProtocolBuilder.prepare(rooms, vents);
                     List<ProtocolRow> rows = prepared.rows;
                     int sheetIndex = sheets.size();
@@ -114,7 +117,7 @@ public final class DrawingExtractor {
                     notes.add(entry.name + ": " + message(ex));
                 }
                 if (progress != null) {
-                    progress.onProgress(i, count, 1f, entry.name);
+                    progress.onProgress(i, count, .97f, context.getString(R.string.phase_pair));
                 }
             }
         } finally {
@@ -123,7 +126,9 @@ public final class DrawingExtractor {
         if (sheets.isEmpty()) {
             throw new IllegalStateException("Ingen ritning kunde läsas.");
         }
-        byte[] xlsx = pending.isEmpty() ? ProtocolXlsx.build(base, sheets, fromTemplate) : null;
+        if (progress != null) progress.onProgress(count - 1, count, .99f, context.getString(R.string.phase_excel));
+        // Let the user open confirmed rows immediately, even before optional size review.
+        byte[] xlsx = ProtocolXlsx.build(base, sheets, fromTemplate);
         return new Outcome(xlsx, notes, sheets, pending, base, fromTemplate);
     }
 

@@ -1,5 +1,7 @@
 package fi.nyja.ventapp;
 
+import android.app.PendingIntent;
+import android.os.PowerManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -23,6 +25,8 @@ public class ExtractionService extends Service {
     public static final String EXTRA_EXISTING = "existing";
     public static final String EXTRA_ITEMS = "items";
 
+    private PowerManager.WakeLock cpu;
+    private static final String CHANNEL = "reading_v2";
     private static volatile State STATE = new State();
     private static final java.util.concurrent.ExecutorService WORKER =
             java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -59,8 +63,19 @@ public class ExtractionService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startInForeground();
         if (intent == null || STATE.running) {
+            return START_NOT_STICKY;
+        }
+        try {
+            startInForeground();
+            PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+            cpu = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VentApp:ReadDrawings");
+            cpu.acquire(60 * 60 * 1000L);
+        } catch (RuntimeException ex) {
+            STATE = new State();
+            STATE.error = getString(R.string.start_error) + " " + ex.getClass().getSimpleName();
+            notifyListeners();
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
         final String excel = intent.getStringExtra(EXTRA_EXCEL);
@@ -77,6 +92,7 @@ public class ExtractionService extends Service {
             @Override
             public void run() {
                 try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_FOREGROUND);
                     DrawingExtractor.Outcome outcome = DrawingExtractor.extract(
                             ExtractionService.this,
                             items,
@@ -102,15 +118,20 @@ public class ExtractionService extends Service {
                     job.xlsx = outcome.xlsx;
                     job.done = true;
                 } catch (Exception | LinkageError ex) {
-                    job.error = getString(R.string.start_error) + " " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+                    job.error = getString(R.string.read_error) + " " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+                    job.done = true;
+                } catch (OutOfMemoryError | StackOverflowError exhausted) {
+                    job.error = getString(R.string.memory_error);
                     job.done = true;
                 } finally {
                     new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                         if (STATE != job) return;
                         job.running = false;
+                        releaseCpu();
                         stopForeground(true);
                         stopSelf(startId);
                         notifyListeners();
+                        if (LISTENERS.isEmpty()) postResult(job);
                     });
                 }
             }
@@ -118,24 +139,49 @@ public class ExtractionService extends Service {
         return START_NOT_STICKY;
     }
 
+    private void releaseCpu() {
+        if (cpu != null && cpu.isHeld()) cpu.release();
+        cpu = null;
+    }
+
+    @Override public void onDestroy() {
+        releaseCpu();
+        super.onDestroy();
+    }
+
+    private Notification notification(String text, boolean ongoing) {
+        Intent open = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        return builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentIntent(PendingIntent.getActivity(this, 0, open, flags))
+                .setContentTitle(getString(R.string.app_name)).setContentText(text)
+                .setPriority(Notification.PRIORITY_HIGH).setOngoing(ongoing)
+                .setAutoCancel(!ongoing).setOnlyAlertOnce(true).build();
+    }
+
     private void startInForeground() {
-        String channel = "matprotokoll";
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel notificationChannel = new NotificationChannel(
-                    channel, "Mätprotokoll", NotificationManager.IMPORTANCE_LOW);
-            NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            manager.createNotificationChannel(notificationChannel);
-            Notification notification = new Notification.Builder(this, channel)
-                    .setContentTitle("Läser ritningar")
-                    .setContentText("Mätprotokoll arbetar.")
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .build();
-            if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(7, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-            } else {
-                startForeground(7, notification);
-            }
+            NotificationChannel channel = new NotificationChannel(CHANNEL, getString(R.string.phase_scan),
+                    NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(null, null);
+            manager.createNotificationChannel(channel);
         }
+        manager.cancel(8);
+        Notification n = notification(getString(R.string.phase_scan), true);
+        if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        else startForeground(7, n);
+    }
+
+    private void postResult(State job) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        manager.notify(8, notification(getString(job.xlsx == null ? R.string.read_error : R.string.finished), false));
     }
 
     private static void notifyListeners() {

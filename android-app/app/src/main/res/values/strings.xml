@@ -48,7 +48,7 @@
     <string name="starting">Startar avläsningen…</string>
     <string name="start_error">Kunde inte starta avläsningen. Försök igen.</string>
     <string name="need_name_and_drawings">Fyll i namnet på Excel-filen och välj minst en ritning.</string>
-    <string name="download">Spara Excel-fil</string>
+    <string name="download">Öppna Excel-fil</string>
     <string name="status_idle">Inte startad</string>
     <string name="eta_idle">Beräknad tid kvar: –</string>
     <string name="name_required">Fyll i namnet på Excel-filen.</string>
@@ -88,10 +88,18 @@
     <string name="report_drop">Ska inte finnas</string>
     <string name="report_missing">Lägg till missad rad</string>
     <string name="report_save">Spara och gör om Excel</string>
-    <string name="finished">Klart! Spara din Excel-fil.</string>
+    <string name="finished">Klart! Excel-filen kan öppnas.</string>
     <string name="review_notes">Klart – kontrollera meddelandena</string>
-    <string name="cancel_read">Avbryt avläsning</string>
+    <string name="cancel_read">Avbryt sökning</string>
     <string name="review_sizes">Granska storlekar</string>
-    <string name="review_needed">Granska eller hoppa över osäkra storlekar för att skapa Excel-filen.</string>
+    <string name="review_needed">Klart. %1$d don saknar säker storlek och ingår först efter granskning.</string>
     <string name="finalizing">Sammanställer resultat…</string>
+    <string name="phase_scan">Läser ritningar</string>
+    <string name="phase_rooms">Söker rum</string>
+    <string name="phase_vents">Söker don</string>
+    <string name="phase_pair">Kopplar don till rum</string>
+    <string name="phase_excel">Skapar Excel-fil</string>
+    <string name="read_error">Avläsningen misslyckades.</string>
+    <string name="memory_error">Minnet räckte inte. Försök med en mindre ritning.</string>
+    <string name="no_excel">Filen sparades. Installera en app som kan öppna Excel-filer.</string>
 </resources>

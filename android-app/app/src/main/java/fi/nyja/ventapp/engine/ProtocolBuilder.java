@@ -25,6 +25,10 @@ public final class ProtocolBuilder {
     private static final double ROOM_SURE = 220.0;
     private static final double UNSURE_CONFIDENCE = 0.6;
 
+    private static void checkCancelled() {
+        if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
+    }
+
     private ProtocolBuilder() {
     }
 
@@ -50,6 +54,7 @@ public final class ProtocolBuilder {
             return new ArrayList<Room>();
         }
         for (int i = 0; i < tokens.size(); i++) {
+            checkCancelled();
             OcrToken token = tokens.get(i);
             String text = LatinScript.clean(token.text).trim();
             if (text.isEmpty() || text.length() > 48 || LatinScript.hasCjk(text) || RoomFormats.isAreaPiece(tokens, token)) {
@@ -234,10 +239,12 @@ public final class ProtocolBuilder {
     private static List<Room> roomsFromBroadScan(List<OcrToken> tokens) {
         Set<OcrToken> stackedNameTokens = Collections.newSetFromMap(new IdentityHashMap<OcrToken, Boolean>());
         Map<OcrToken, String> stacked = RoomFormats.stackedNames(tokens, stackedNameTokens);
+        List<OcrToken> areas = RoomFormats.areaLabels(tokens);
         List<Room> rooms = new ArrayList<Room>();
         for (int i = 0; i < tokens.size(); i++) {
+            checkCancelled();
             OcrToken token = tokens.get(i);
-            if (stackedNameTokens.contains(token) || RoomFormats.isAreaPiece(tokens, token)) {
+            if (stackedNameTokens.contains(token) || RoomFormats.isAreaPiece(areas, token)) {
                 continue;
             }
             String text = LatinScript.clean(token.text.trim());
@@ -278,8 +285,10 @@ public final class ProtocolBuilder {
         List<OcrToken> labels = new ArrayList<OcrToken>();
         List<List<Vent>> parsed = new ArrayList<List<Vent>>();
         List<OcrToken> leftover = new ArrayList<OcrToken>();
+        List<OcrToken> areas = RoomFormats.areaLabels(tokens);
         for (OcrToken token : tokens) {
-            if (RoomFormats.isAreaPiece(tokens, token)) {
+            checkCancelled();
+            if (RoomFormats.isAreaPiece(areas, token)) {
                 continue;
             }
             List<Vent> found = LabelParser.parseAll(token.text, token.x, token.y, token.confidence);
@@ -296,6 +305,7 @@ public final class ProtocolBuilder {
         }
         List<Vent> vents = new ArrayList<Vent>();
         for (int n = 0; n < labels.size(); n++) {
+            checkCancelled();
             OcrToken token = labels.get(n);
             boolean needsFlow = false;
             boolean needsSign = false;
@@ -822,9 +832,7 @@ public final class ProtocolBuilder {
             if (token == room || (skip != null && skip.contains(token))) {
                 continue;
             }
-            if (RoomFormats.isAreaPiece(tokens, token)) {
-                continue;
-            }
+            if (dist(room.x, room.y, token.x, token.y) >= bestD || RoomFormats.isAreaLabel(token.text)) continue;
             String text = token.text.trim();
             if (!RoomFormats.looksLikeStackedName(text) && !RoomFormats.looksLikeStackedName(LatinScript.correctRoomName(text))) {
                 continue;
@@ -844,7 +852,7 @@ public final class ProtocolBuilder {
             if (token == room) {
                 continue;
             }
-            if (!LatinScript.isKnownRoomName(token.text)) {
+            if (dist(room.x, room.y, token.x, token.y) >= 42 || !LatinScript.isKnownRoomName(token.text)) {
                 continue;
             }
             if (dist(room.x, room.y, token.x, token.y) < 42) {

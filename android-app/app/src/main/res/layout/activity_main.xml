@@ -62,6 +62,13 @@
             android:enabled="false"
             android:text="@string/download" />
 
+        <Button
+            android:id="@+id/reviewSizes"
+            style="@style/SecondaryButton"
+            android:visibility="gone"
+            android:layout_marginTop="4dp"
+            android:text="@string/review_sizes" />
+
         <TextView
             android:id="@+id/formError"
             android:maxLines="3"

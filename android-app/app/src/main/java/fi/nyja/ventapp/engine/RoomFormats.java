@@ -113,6 +113,14 @@ public final class RoomFormats {
     }
 
     /** A number or decimal that sits on the same line as m² / m2 / kvm. */
+    static List<OcrToken> areaLabels(List<OcrToken> tokens) {
+        List<OcrToken> labels = new ArrayList<>();
+        for (OcrToken token : tokens) {
+            if (isAreaLabel(token.text)) labels.add(token);
+        }
+        return labels;
+    }
+
     public static boolean isAreaPiece(List<OcrToken> tokens, OcrToken token) {
         if (token == null) {
             return false;
@@ -356,15 +364,15 @@ public final class RoomFormats {
             if (name == number || (skip != null && skip.contains(name))) {
                 continue;
             }
-            if (isAreaPiece(tokens, name)) {
+            Double score = placementScore(number, name);
+            if (score == null || score >= bestScore) {
+                continue;
+            }
+            if (isAreaLabel(name.text)) {
                 continue;
             }
             String text = LatinScript.clean(name.text).trim();
             if (!looksLikeStackedName(text) && !looksLikeStackedName(LatinScript.correctRoomName(text))) {
-                continue;
-            }
-            Double score = placementScore(number, name);
-            if (score == null || score >= bestScore) {
                 continue;
             }
             bestScore = score;
