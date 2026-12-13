@@ -23,7 +23,21 @@ public class ExtractionService extends Service {
     public static final String EXTRA_EXISTING = "existing";
     public static final String EXTRA_ITEMS = "items";
 
-    private static final State STATE = new State();
+    private static volatile State STATE = new State();
+    private static final java.util.concurrent.ExecutorService WORKER =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static java.util.concurrent.Future<?> task;
+
+    // Called on the main thread. A detached job cannot overwrite a newer result.
+    static void reset(android.content.Context context) {
+        boolean active = STATE.running;
+        STATE = new State();
+        if (active) {
+            if (task != null) task.cancel(true);
+            context.stopService(new Intent(context, ExtractionService.class));
+        }
+        task = null;
+    }
     private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<Runnable>();
 
     public static void listen(Runnable listener) {
@@ -52,19 +66,14 @@ public class ExtractionService extends Service {
         final String excel = intent.getStringExtra(EXTRA_EXCEL);
         final String existing = intent.getStringExtra(EXTRA_EXISTING);
         final ArrayList<DrawingEntry> items = intent.getParcelableArrayListExtra(EXTRA_ITEMS);
-        STATE.running = true;
-        STATE.done = false;
-        STATE.needsSize = false;
-        STATE.error = null;
-        STATE.notes = new ArrayList<String>();
-        STATE.xlsx = null;
-        STATE.pending = new ArrayList<PendingSize>();
-        STATE.sheets = null;
-        STATE.template = null;
-        STATE.filename = excel;
-        STATE.startedAt = android.os.SystemClock.elapsedRealtime();
+        final State job = new State();
+        job.fileCount = items == null ? 0 : items.size();
+        job.running = true;
+        job.filename = excel;
+        STATE = job;
+        job.startedAt = android.os.SystemClock.elapsedRealtime();
         notifyListeners();
-        new Thread(new Runnable() {
+        task = WORKER.submit(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -75,37 +84,37 @@ public class ExtractionService extends Service {
                             new DrawingExtractor.Progress() {
                                 @Override
                                 public void onProgress(int fileIndex, int fileCount, float fraction, String message) {
-                                    STATE.fileIndex = fileIndex;
-                                    STATE.fileCount = fileCount;
-                                    STATE.fraction = fraction;
-                                    STATE.currentName = message;
+                                    if (STATE != job) throw new java.util.concurrent.CancellationException();
+                                    job.fileIndex = fileIndex;
+                                    job.fileCount = fileCount;
+                                    job.fraction = fraction;
+                                    job.currentName = message;
                                     notifyListeners();
                                 }
                             });
-                    STATE.notes = outcome.notes;
-                    STATE.sheets = outcome.sheets;
-                    STATE.template = outcome.template;
-                    STATE.fromTemplate = outcome.fromTemplate;
-                    STATE.pending = outcome.pending == null
+                    job.notes = outcome.notes;
+                    job.sheets = outcome.sheets;
+                    job.template = outcome.template;
+                    job.fromTemplate = outcome.fromTemplate;
+                    job.pending = outcome.pending == null
                             ? new ArrayList<PendingSize>() : outcome.pending;
-                    STATE.needsSize = !STATE.pending.isEmpty();
-                    STATE.xlsx = outcome.xlsx;
-                    STATE.done = true;
-                } catch (Exception ex) {
-                    STATE.error = ex.getMessage() == null ? "Avläsningen misslyckades." : ex.getMessage();
-                    STATE.done = true;
+                    job.needsSize = !job.pending.isEmpty();
+                    job.xlsx = outcome.xlsx;
+                    job.done = true;
+                } catch (Exception | LinkageError ex) {
+                    job.error = getString(R.string.start_error) + " " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+                    job.done = true;
                 } finally {
-                    STATE.running = false;
-                    notifyListeners();
-                    if (Build.VERSION.SDK_INT >= 24) {
-                        stopForeground(STOP_FOREGROUND_REMOVE);
-                    } else {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        if (STATE != job) return;
+                        job.running = false;
                         stopForeground(true);
-                    }
-                    stopSelf();
+                        stopSelf(startId);
+                        notifyListeners();
+                    });
                 }
             }
-        }, "matprotokoll-ocr").start();
+        });
         return START_NOT_STICKY;
     }
 

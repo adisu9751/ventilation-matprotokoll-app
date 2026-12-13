@@ -1,10 +1,8 @@
 package fi.nyja.ventapp;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.content.ContentValues;
@@ -14,8 +12,6 @@ import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CompoundButton;
@@ -39,9 +35,7 @@ import fi.nyja.ventapp.engine.SheetNames;
 public class MainActivity extends Activity {
     private static final int REQ_DRAWINGS = 1;
     private static final int REQ_WORKBOOK = 4;
-    private static final int REQ_NOTIFICATIONS = 8;
     private static final int REQ_SIZES = 9;
-    private static final int REQ_SETUP = 10;
     private static final int REQ_SETTINGS = 12;
     private static final int REQ_REPORT = 13;
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -49,6 +43,7 @@ public class MainActivity extends Activity {
     private final ArrayList<DrawingEntry> entries = new ArrayList<DrawingEntry>();
 
     private EditText excelName;
+    private EditText ventExample;
     private LinearLayout fileList;
     private TextView emptyList;
     private ProgressBar progressBar;
@@ -61,7 +56,6 @@ public class MainActivity extends Activity {
     private Switch appendExisting;
 
     private boolean done;
-    private boolean sizeReviewShown;
     private boolean ignoreSwitch;
     private String existingWorkbookUri;
     private String existingWorkbookName;
@@ -165,23 +159,15 @@ public class MainActivity extends Activity {
         downloadButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                saveExcel();
+                if (ExtractionService.state().needsSize) {
+                    startActivityForResult(new Intent(MainActivity.this, SizeReviewActivity.class), REQ_SIZES);
+                } else {
+                    saveExcel();
+                }
             }
         });
-        excelName.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                refreshStartState();
-            }
-        });
+        ventExample = findViewById(R.id.ventExample);
+        ventExample.setText(VentFormatStore.load(this));
 
         if (savedInstanceState != null) {
             ArrayList<DrawingEntry> saved = savedInstanceState.getParcelableArrayList("entries");
@@ -271,20 +257,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_SETUP) {
-            if (resultCode == RESULT_OK) {
-                beginExtraction();
-            } else {
-                refreshStartState();
-            }
-            return;
-        }
         if (requestCode == REQ_SIZES || requestCode == REQ_REPORT) {
-            sizeReviewShown = false;
             applyJob();
             return;
         }
         if (requestCode == REQ_SETTINGS) {
+            ventExample.setText(VentFormatStore.load(this));
             recreate();
             return;
         }
@@ -300,18 +278,6 @@ public class MainActivity extends Activity {
             } else {
                 clearExistingWorkbook();
             }
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_NOTIFICATIONS) {
-            if (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(this, R.string.notifications_denied, Toast.LENGTH_LONG).show();
-            }
-            askFormats();
-            return;
         }
     }
 
@@ -391,7 +357,9 @@ public class MainActivity extends Activity {
     }
 
     private void onDrawingsChanged() {
+        ExtractionService.reset(this);
         done = false;
+        formError.setText("");
         showResultActions(false);
         progressBar.setVisibility(View.GONE);
         statusView.setVisibility(View.GONE);
@@ -418,6 +386,7 @@ public class MainActivity extends Activity {
         row.findViewById(R.id.remove).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (ExtractionService.state().running) return;
                 entries.remove(entry);
                 if (DrawingEntry.KIND_PHOTO.equals(entry.kind) && entry.photoPath != null) {
                     File photo = new File(entry.photoPath);
@@ -432,28 +401,23 @@ public class MainActivity extends Activity {
     }
 
     private void start() {
-        if (!canStart()) {
-            refreshStartState();
-            if (excelName.getText().toString().trim().length() == 0) {
-                excelName.setError(getString(R.string.name_required));
-                excelName.requestFocus();
-            }
+        if (ExtractionService.state().running) {
+            onDrawingsChanged();
             return;
         }
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        if (entries.isEmpty()) {
+            pickDrawings();
             return;
         }
-        askFormats();
-    }
-
-    private void askFormats() {
-        startActivityForResult(new Intent(this, ReadSetupActivity.class), REQ_SETUP);
-    }
-
-    private void beginExtraction() {
-        sizeReviewShown = false;
+        ventExample.clearFocus();
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(startButton.getWindowToken(), 0);
+        VentFormatStore.save(this, ventExample.getText().toString());
+        progressBar.setProgress(0);
+        progressBar.setVisibility(View.VISIBLE);
+        statusView.setVisibility(View.VISIBLE);
+        statusView.setText(R.string.starting);
+        etaView.setVisibility(View.GONE);
         excelName.setError(null);
         formError.setText("");
         done = false;
@@ -463,10 +427,17 @@ public class MainActivity extends Activity {
         intent.putExtra(ExtractionService.EXTRA_EXCEL, SheetNames.workbookFileName(nameFromField()));
         intent.putExtra(ExtractionService.EXTRA_EXISTING, existingWorkbookUri);
         intent.putParcelableArrayListExtra(ExtractionService.EXTRA_ITEMS, new ArrayList<DrawingEntry>(entries));
-        if (Build.VERSION.SDK_INT >= 26) {
-            startForegroundService(intent);
-        } else {
-            startService(intent);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(intent);
+            } else {
+                startService(intent);
+            }
+        } catch (RuntimeException error) {
+            progressBar.setVisibility(View.GONE);
+            statusView.setVisibility(View.GONE);
+            refreshStartState();
+            formError.setText(getString(R.string.start_error) + " " + error.getClass().getSimpleName());
         }
     }
 
@@ -477,16 +448,16 @@ public class MainActivity extends Activity {
     private void applyJob() {
         ExtractionService.State state = ExtractionService.state();
         if (state.running) {
-            startButton.setEnabled(false);
+            refreshStartState();
             showResultActions(false);
             int total = Math.max(1, state.fileCount);
             float overall = (state.fileIndex + state.fraction) / total;
             int percent = (int) Math.max(0, Math.min(99, overall * 100f));
             progressBar.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.VISIBLE);
-            etaView.setVisibility(View.VISIBLE);
+            etaView.setVisibility(overall < 0.02f || overall >= 1f ? View.GONE : View.VISIBLE);
             progressBar.setProgress(percent);
-            statusView.setText("Läser fil " + (state.fileIndex + 1) + " av " + Math.max(state.fileCount, 1));
+            statusView.setText(overall >= 1f ? getString(R.string.finalizing) : "Läser fil " + (state.fileIndex + 1) + " av " + Math.max(state.fileCount, 1));
             long elapsed = Math.max(1, SystemClock.elapsedRealtime() - state.startedAt);
             long remaining = overall < 0.02f ? 0 : (long) (elapsed * (1f - overall) / overall);
             long seconds = (remaining + 999) / 1000;
@@ -497,12 +468,11 @@ public class MainActivity extends Activity {
             progressBar.setVisibility(View.GONE);
             statusView.setVisibility(View.VISIBLE);
             etaView.setVisibility(View.GONE);
-            statusView.setText(R.string.size_review_title);
+            statusView.setText(R.string.review_needed);
             showResultActions(false);
-            if (!sizeReviewShown) {
-                sizeReviewShown = true;
-                startActivityForResult(new Intent(this, SizeReviewActivity.class), REQ_SIZES);
-            }
+            downloadButton.setText(R.string.review_sizes);
+            downloadButton.setEnabled(true);
+            downloadButton.setVisibility(View.VISIBLE);
             refreshStartState();
             return;
         }
@@ -598,40 +568,22 @@ public class MainActivity extends Activity {
         return FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
     }
 
-    private boolean canStart() {
-        return excelName.getText().toString().trim().length() > 0 && !entries.isEmpty();
-    }
 
     private void showResultActions(boolean ready) {
+        downloadButton.setText(R.string.download);
         downloadButton.setEnabled(ready);
         downloadButton.setVisibility(ready ? View.VISIBLE : View.GONE);
         findViewById(R.id.reportError).setVisibility(ready ? View.VISIBLE : View.GONE);
     }
 
     private void refreshStartState() {
-        if (ExtractionService.state().running) {
-            startButton.setEnabled(false);
-            return;
-        }
-        boolean nameOk = excelName.getText().toString().trim().length() > 0;
-        boolean drawingsOk = !entries.isEmpty();
-        startButton.setEnabled(nameOk && drawingsOk);
-        if (nameOk) {
-            excelName.setError(null);
-        }
-        boolean keepResult = done && ExtractionService.state().notes != null
-                && !ExtractionService.state().notes.isEmpty();
-        if (nameOk && drawingsOk) {
-            if (!keepResult) {
-                formError.setText("");
-            }
-        } else if (!nameOk && !drawingsOk) {
-            formError.setText(R.string.need_name_and_drawings);
-        } else if (!nameOk) {
-            formError.setText(R.string.name_required);
-        } else {
-            formError.setText(R.string.drawings_required);
-        }
+        boolean busy = ExtractionService.state().running;
+        startButton.setEnabled(true);
+        findViewById(R.id.pickPdfs).setVisibility(entries.isEmpty() || busy ? View.GONE : View.VISIBLE);
+        ventExample.setEnabled(!busy);
+        appendExisting.setEnabled(!busy);
+        startButton.setText(busy ? R.string.cancel_read :
+                (entries.isEmpty() ? R.string.pick_pdfs : R.string.start));
+        if (!done && !busy) formError.setText("");
     }
-
 }

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mittauspöytäkirja</string>
-    <string name="excel_label">Excel-tiedoston nimi</string>
-    <string name="excel_hint">esim. mittauspoytakirja.xlsx</string>
+    <string name="excel_label">Excel-tiedoston nimi (valinnainen)</string>
+    <string name="excel_hint">matprotokoll.xlsx</string>
     <string name="pick_pdfs">Valitse PDF tai kuva</string>
     <string name="take_photo">Ota kuva</string>
     <string name="vent_names">Venttiilien nimet</string>
@@ -44,7 +44,9 @@
     <string name="append_existing">Lisää olemassa olevaan Excel-tiedostoon (uusi välilehti)</string>
     <string name="new_workbook_hint">Uusi Excel-tiedosto yllä olevasta nimestä, yksi välilehti piirustusta kohti.</string>
     <string name="existing_chosen">Valittu tiedosto: %1$s</string>
-    <string name="start">Seuraava – venttiilin muoto</string>
+    <string name="start">Aloita luku</string>
+    <string name="starting">Käynnistetään lukua…</string>
+    <string name="start_error">Lukua ei voitu aloittaa. Yritä uudelleen.</string>
     <string name="need_name_and_drawings">Kirjoita Excel-tiedoston nimi ja valitse vähintään yksi piirustus.</string>
     <string name="download">Tallenna Excel-tiedosto</string>
     <string name="status_idle">Ei aloitettu</string>
@@ -88,4 +90,8 @@
     <string name="report_save">Tallenna ja tee Excel uudelleen</string>
     <string name="finished">Valmis! Tallenna Excel-tiedosto.</string>
     <string name="review_notes">Valmis – tarkista ilmoitukset</string>
+    <string name="cancel_read">Keskeytä luku</string>
+    <string name="review_sizes">Tarkista koot</string>
+    <string name="review_needed">Tarkista tai ohita epävarmat koot ennen tallennusta.</string>
+    <string name="finalizing">Viimeistellään…</string>
 </resources>

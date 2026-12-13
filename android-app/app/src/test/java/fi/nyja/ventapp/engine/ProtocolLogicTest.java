@@ -847,21 +847,22 @@ public class ProtocolLogicTest {
     }
 
     @Test
-    public void startAsksForVentFormatOnly() throws Exception {
-        assertEquals(1, fi.nyja.ventapp.ReadSetup.promptOrder().size());
-        assertEquals("vent", fi.nyja.ventapp.ReadSetup.promptOrder().get(0));
+    public void startUsesInlineFormatAndDirectExtraction() throws Exception {
         String layout = new String(java.nio.file.Files.readAllBytes(
-                java.nio.file.Paths.get("src/main/res/layout/activity_read_setup.xml")), StandardCharsets.UTF_8);
+                java.nio.file.Paths.get("src/main/res/layout/activity_main.xml")), StandardCharsets.UTF_8);
         assertFalse(layout.contains("@+id/roomExample"));
         assertTrue(layout.contains("@+id/ventExample"));
         String main = new String(java.nio.file.Files.readAllBytes(
                 java.nio.file.Paths.get("src/main/java/fi/nyja/ventapp/MainActivity.java")), StandardCharsets.UTF_8);
         assertFalse(main.contains("takePhoto"));
         assertFalse(main.contains("RoomFormatsActivity"));
-        int ask = main.indexOf("ReadSetupActivity");
-        int extract = main.indexOf("void beginExtraction");
-        assertTrue(ask > 0 && ask < extract);
-        assertTrue(main.contains("REQ_SETUP"));
+        assertTrue(layout.contains("@+id/start"));
+        assertFalse(main.contains("REQ_SETUP"));
+        assertFalse(main.contains("ReadSetupActivity"));
+        int save = main.indexOf("VentFormatStore.save(");
+        assertTrue(save > 0 && main.indexOf("startForegroundService(intent)") > save);
+        assertTrue(main.contains("R.string.cancel_read"));
+        assertTrue(main.contains("R.string.review_sizes"));
         String manifest = new String(java.nio.file.Files.readAllBytes(
                 java.nio.file.Paths.get("src/main/AndroidManifest.xml")), StandardCharsets.UTF_8);
         assertFalse(manifest.contains("android.permission.CAMERA"));

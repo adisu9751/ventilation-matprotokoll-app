@@ -61,10 +61,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".ReadSetupActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".SettingsActivity"
             android:exported="false" />
 

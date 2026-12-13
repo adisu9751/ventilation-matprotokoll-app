@@ -70,6 +70,7 @@ public final class DrawingExtractor {
         int count = drawings.size();
         try {
             for (int i = 0; i < count; i++) {
+                if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
                 DrawingEntry entry = drawings.get(i);
                 final int index = i;
                 try {
@@ -107,6 +108,8 @@ public final class DrawingExtractor {
                     if (rooms.isEmpty()) {
                         notes.add(entry.name + ": inga rumsnummer hittades.");
                     }
+                } catch (java.util.concurrent.CancellationException cancelled) {
+                    throw cancelled;
                 } catch (Exception ex) {
                     notes.add(entry.name + ": " + message(ex));
                 }
@@ -221,6 +224,8 @@ public final class DrawingExtractor {
             } else {
                 tokens.addAll(text.tokens);
             }
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception ex) {
             String message = label + ": textlagret kunde inte läsas: " + message(ex);
             notes.add(message);
@@ -246,6 +251,7 @@ public final class DrawingExtractor {
                     float yShift = p * (page.getHeight() + 40);
                     for (int ty = 0; ty < tilesY; ty++) {
                         for (int tx = 0; tx < tilesX; tx++) {
+                            if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
                             int ox = tx * step;
                             int oy = ty * step;
                             int tw = Math.min(tile, fullW - ox);
@@ -263,6 +269,8 @@ public final class DrawingExtractor {
                                 if (!mostlyBlank(bitmap)) {
                                     tokens.addAll(readAngles(ocr, bitmap, ox / scale, oy / scale + yShift, scale));
                                 }
+                            } catch (java.util.concurrent.CancellationException cancelled) {
+                                throw cancelled;
                             } catch (Exception ex) {
                                 String message = label + ": OCR-rutan misslyckades: " + message(ex);
                                 notes.add(message);
@@ -280,6 +288,8 @@ public final class DrawingExtractor {
             } finally {
                 renderer.close();
             }
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception ex) {
             String message = label + ": sidan kunde inte ritas: " + message(ex);
             notes.add(message);
@@ -299,6 +309,7 @@ public final class DrawingExtractor {
         int done = 0;
         for (int ty = 0; ty < tilesY; ty++) {
             for (int tx = 0; tx < tilesX; tx++) {
+                if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
                 int ox = tx * step;
                 int oy = ty * step;
                 int tw = Math.min(tile, bitmap.getWidth() - ox);
@@ -325,6 +336,7 @@ public final class DrawingExtractor {
         List<OcrToken> tokens = new ArrayList<OcrToken>();
         int[] angles = new int[]{0, 90, 270};
         for (int angle : angles) {
+            if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
             Bitmap view = angle == 0 ? tile : rotate(tile, angle);
             try {
                 List<OcrToken> found = ocr.read(view, 0, 0, 1f);
