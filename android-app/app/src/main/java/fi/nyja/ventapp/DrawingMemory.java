@@ -1,0 +1,57 @@
+package fi.nyja.ventapp;
+
+import android.content.Context;
+import android.net.Uri;
+import fi.nyja.ventapp.engine.ProtocolRow;
+import fi.nyja.ventapp.engine.ProtocolXlsx.DrawingSheet;
+import java.io.*;
+import java.util.*;
+import java.security.*;
+import org.json.*;
+
+final class DrawingMemory {
+    static String key(Context c, DrawingEntry e, List<ProtocolRow> rows) throws IOException, JSONException {
+        try {
+            MessageDigest hash = MessageDigest.getInstance("SHA-256");
+            try (InputStream input = DrawingEntry.KIND_PHOTO.equals(e.kind) && e.photoPath != null
+                    ? new FileInputStream(e.photoPath) : c.getContentResolver().openInputStream(Uri.parse(e.uri))) {
+                if (input == null) throw new IOException();
+                byte[] buffer = new byte[65536];
+                int n;
+                while ((n = input.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
+                    hash.update(buffer,0,n);
+                }
+            }
+            byte[] file = hash.digest();
+            hash.update(file);
+            hash.update(encode(rows).getBytes("UTF-8"));
+            return android.util.Base64.encodeToString(hash.digest(),11);
+        } catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+
+    static String encode(List<ProtocolRow> rows) throws JSONException {
+        JSONArray data = new JSONArray();
+        for (ProtocolRow r : rows) data.put(new JSONArray().put(r.room).put(r.exhaustName)
+                .put(r.exhaustSize).put(r.exhaustBehov).put(r.supplyName).put(r.supplySize)
+                .put(r.supplyBehov).put(r.unsure).put(r.unsureReason).put(r.raw));
+        return data.toString();
+    }
+
+    static boolean restore(Context c, DrawingSheet s) throws JSONException {
+        String saved = c.getSharedPreferences("row_edits",0).getString(s.correctionKey,null);
+        if (saved == null) return false;
+        JSONArray data = new JSONArray(saved);
+        List<ProtocolRow> next = new ArrayList<>();
+        for (int i=0;i<data.length();i++) {
+            JSONArray a=data.getJSONArray(i);
+            next.add(new ProtocolRow(a.getString(0),a.getString(1),a.optString(2,null),
+                    a.isNull(3)?null:a.getDouble(3),a.getString(4),a.optString(5,null),
+                    a.isNull(6)?null:a.getDouble(6),a.getBoolean(7),a.getString(8),
+                    a.getBoolean(7)?.5:1,a.getString(9)));
+        }
+        s.rows.clear();
+        s.rows.addAll(next);
+        return true;
+    }
+}

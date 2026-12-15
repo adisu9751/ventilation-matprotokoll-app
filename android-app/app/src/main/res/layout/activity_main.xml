@@ -270,6 +270,11 @@
                 android:orientation="vertical" />
 
             <Button
+                android:id="@+id/editRows"
+                style="@style/SecondaryButton"
+                android:visibility="gone"
+                android:text="Granska och rätta rader" />
+            <Button
                 android:id="@+id/reportError"
                 android:visibility="gone"
                 style="@style/SecondaryButton"

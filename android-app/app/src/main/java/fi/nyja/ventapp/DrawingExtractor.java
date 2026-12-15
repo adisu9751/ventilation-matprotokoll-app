@@ -104,7 +104,14 @@ public final class DrawingExtractor {
                     }
                     String sheet = SheetNames.fromFileName(entry.name, usedNames);
                     usedNames.add(sheet);
-                    sheets.add(new ProtocolXlsx.DrawingSheet(sheet, rows));
+                    ProtocolXlsx.DrawingSheet result = new ProtocolXlsx.DrawingSheet(sheet, rows);
+                    sheets.add(result);
+                    try {
+                        result.correctionKey = DrawingMemory.key(context, entry, rows);
+                        if (DrawingMemory.restore(context, result)) notes.add(sheet + " – sparade rättelser inlästa");
+                    } catch (java.io.IOException | org.json.JSONException e) {
+                        notes.add(sheet + " – kunde inte läsa sparade rättelser");
+                    }
                     if (vents.isEmpty()) {
                         notes.add(entry.name + ": inga kända don hittades.");
                     }
@@ -246,8 +253,10 @@ public final class DrawingExtractor {
                     float scale = 300f / 72f;
                     int fullW = Math.max(1, Math.round(page.getWidth() * scale));
                     int fullH = Math.max(1, Math.round(page.getHeight() * scale));
-                    int tile = 960;
-                    int overlap = 280;
+                    int[] votes = new int[4];
+                    int firstToken = tokens.size();
+                    int tile = 1152;
+                    int overlap = 430;
                     int step = Math.max(1, tile - overlap);
                     int tilesX = Math.max(1, (fullW + step - 1) / step);
                     int tilesY = Math.max(1, (fullH + step - 1) / step);
@@ -272,7 +281,7 @@ public final class DrawingExtractor {
                             page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                             try {
                                 if (!mostlyBlank(bitmap)) {
-                                    tokens.addAll(readAngles(ocr, bitmap, ox / scale, oy / scale + yShift, scale));
+                                    tokens.addAll(readAngles(ocr, bitmap, ox / scale, oy / scale + yShift, scale, votes));
                                 }
                             } catch (java.util.concurrent.CancellationException cancelled) {
                                 throw cancelled;
@@ -284,6 +293,17 @@ public final class DrawingExtractor {
                             if (progress != null) {
                                 progress.onTile(Math.min(1f, done / (float) total));
                             }
+                        }
+                    }
+                    // On a sideways scan orient the whole coordinate system, including
+                    // the distance between text lines. Keep native PDF coordinates intact.
+                    int turn = votes[1] > votes[3] ? 1 : 3;
+                    if (pages == 1 && firstToken == 0 && votes[turn] >= 5
+                            && votes[turn] > 2 * (votes[0] + votes[4-turn])) {
+                        for (int k = firstToken; k < tokens.size(); k++) {
+                            OcrToken t = tokens.get(k);
+                            double[] pos = OcrGeometry.rotateClockwise(t.x,t.y,page.getWidth(),page.getHeight(),turn*90);
+                            tokens.set(k,new OcrToken(t.text,pos[0],pos[1],t.confidence,t.w,t.h));
                         }
                     }
                 } finally {
@@ -325,7 +345,7 @@ public final class DrawingExtractor {
                 }
                 Bitmap part = Bitmap.createBitmap(bitmap, ox, oy, tw, th);
                 if (!mostlyBlank(part)) {
-                    tokens.addAll(readAngles(ocr, part, ox * pointsPerPixel, oy * pointsPerPixel + yShift, 1f / pointsPerPixel));
+                    tokens.addAll(readAngles(ocr, part, ox * pointsPerPixel, oy * pointsPerPixel + yShift, 1f / pointsPerPixel, null));
                 }
                 part.recycle();
                 if (progress != null) {
@@ -336,7 +356,7 @@ public final class DrawingExtractor {
         return tokens;
     }
 
-    private static List<OcrToken> readAngles(PpOcr ocr, Bitmap tile, double originX, double originY, float pixelsPerPoint)
+    private static List<OcrToken> readAngles(PpOcr ocr, Bitmap tile, double originX, double originY, float pixelsPerPoint, int[] votes)
             throws Exception {
         List<OcrToken> tokens = new ArrayList<OcrToken>();
         int[] angles = new int[]{0, 90, 270};
@@ -346,6 +366,8 @@ public final class DrawingExtractor {
             try {
                 List<OcrToken> found = ocr.read(view, 0, 0, 1f);
                 for (OcrToken token : found) {
+                    if (votes != null && token.confidence >= .70 && token.text.length() >= 4
+                            && token.text.matches(".*[a-zA-Z]{3}.*")) votes[angle / 90]++;
                     double[] point = OcrGeometry.unmapClockwise(token.x, token.y, tile.getWidth(), tile.getHeight(), angle);
                     tokens.add(new OcrToken(
                             token.text,

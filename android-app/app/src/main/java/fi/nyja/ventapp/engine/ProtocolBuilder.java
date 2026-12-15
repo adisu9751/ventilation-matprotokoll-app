@@ -249,6 +249,23 @@ public final class ProtocolBuilder {
             }
             String text = LatinScript.clean(token.text.trim());
             RoomText parts = splitRoom(text);
+            // Short room numbers are accepted only together with a room name.
+            if (parts == null && text.matches("[1-9][0-9]?")) {
+                double nearest = 24;
+                for (OcrToken candidate : tokens) {
+                    double dx = Math.abs(candidate.x - token.x);
+                    double dy = candidate.y - token.y;
+                    if (dy < 2 || dy > 18 || dx > Math.max(12, candidate.w / 2)) continue;
+                    String word = candidate.text.trim();
+                    if (!LatinScript.isKnownRoomName(word) && !word.matches(
+                            "(?iu)(?:[a-zåäö]+rum|hall|wc|vf|städ|snickeri|kokvrå|sand/vatten|förråd|kök|entré)")) continue;
+                    double distance = dy + dx * .35;
+                    if (distance < nearest) {
+                        nearest = distance;
+                        parts = new RoomText(text,word);
+                    }
+                }
+            }
             if (parts == null) {
                 continue;
             }
@@ -320,6 +337,12 @@ public final class ProtocolBuilder {
                     continue;
                 }
                 double d = distToLabel(token, leftover.get(i));
+                if (!flows[i].signed && d < AIR_DIST) d = 18 + d / 2;
+                if (flows[i].signed && parsed.get(n).size() == 1) {
+                    String side = parsed.get(n).get(0).kind;
+                    if (("supply".equals(side) && flows[i].value < 0)
+                            || ("exhaust".equals(side) && flows[i].value > 0)) d += 16;
+                }
                 if (d < bestD) {
                     bestD = d;
                     best = i;

@@ -79,6 +79,7 @@ public final class VentCatalog {
         addBuiltin(specs, "HFK", true, true);
         addBuiltin(specs, "KSO", false, true);
         addBuiltin(specs, "EXCA", false, true);
+        addBuiltin(specs, "CDKA", true, false);
         addBuiltin(specs, "ALG", false, true);
         addBuiltin(specs, "PRA", false, true);
         addBuiltin(specs, "HUK", false, true);

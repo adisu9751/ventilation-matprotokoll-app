@@ -157,6 +157,8 @@ public class MainActivity extends Activity {
             }
         });
         downloadButton.setOnClickListener(v -> saveExcel());
+        findViewById(R.id.editRows).setOnClickListener(v ->
+                startActivityForResult(new Intent(this, RowReviewActivity.class), REQ_REPORT));
         findViewById(R.id.reviewSizes).setOnClickListener(v ->
                 startActivityForResult(new Intent(this, SizeReviewActivity.class), REQ_SIZES));
         ventExample = findViewById(R.id.ventExample);
@@ -570,6 +572,7 @@ public class MainActivity extends Activity {
         downloadButton.setText(R.string.download);
         downloadButton.setEnabled(ready);
         downloadButton.setVisibility(ready ? View.VISIBLE : View.GONE);
+        findViewById(R.id.editRows).setVisibility(ready ? View.VISIBLE : View.GONE);
         findViewById(R.id.reportError).setVisibility(ready ? View.VISIBLE : View.GONE);
     }
 

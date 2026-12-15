@@ -41,8 +41,15 @@ public final class LabelParser {
                 .replace("EACLE", "EAGLE").replace("DYK H", "DYKH").replace("CL1K", "CLIK")
                 .replace("KT5", "KTS").replace("KLS", "KTS").replace("K1S", "KTS")
                 .replace("KS0", "KSO").replace("K5O", "KSO").replace("A1G", "ALG");
-        return s;
+        return s.replace("L/OCKZONE","LOCKZONE").replace("L0CKZ0NE","LOCKZONE")
+                .replace("LOCKZ0NE","LOCKZONE").replace("L0CKZONE","LOCKZONE");
     }
+
+    // The face plate and the ALS box are not the nominal vent diameter.
+    private static final Pattern PRODUCT_SIZE = Pattern.compile(
+            "^\\s*(?:CA?\\s*)?[-Ø]?\\s*([1I2-6][0-9OIS]{2}|80)(?![0-9])");
+    private static final Pattern ACCESSORY = Pattern.compile("\\+\\s*ALS[C]?\\s*\\d+\\s*-\\s*\\d+");
+    private static final Pattern VARIANT = Pattern.compile("\\s*-\\s*(?:600(?:\\s*-\\s*R[O0Ö])?|[1-9]V)\\b");
 
     public static Vent parse(String text, double x, double y, double confidence) {
         if (text == null || text.trim().isEmpty()) {
@@ -99,7 +106,19 @@ public final class LabelParser {
         String size = sizeFromRest(rest, name);
         Double airflow = null;
         boolean signed = false;
-        Matcher air = AIR.matcher(norm);
+        String flowText = norm;
+        if ("lockzone".equalsIgnoreCase(name) || "exca".equalsIgnoreCase(name)) {
+            Matcher diameter = PRODUCT_SIZE.matcher(rest);
+            if (diameter.find() && rest.substring(diameter.end()).matches("\\s*-\\s*(?:600|[1-9]V).*")) {
+                String digits = diameter.group(1).replace('I','1').replace('O','0').replace('S','5');
+                if (isStandardSize(Integer.parseInt(digits))) {
+                    size = digits;
+                    String tail = rest.substring(diameter.end());
+                    flowText = ACCESSORY.matcher(VARIANT.matcher(tail).replaceFirst(" ")).replaceFirst(" ");
+                }
+            }
+        }
+        Matcher air = AIR.matcher(flowText);
         while (air.find()) {
             String unit = air.group(3);
             boolean hasSign = air.group(1) != null;
@@ -218,6 +237,10 @@ public final class LabelParser {
             return true;
         }
         String norm = normalize(raw);
+        if (size.matches("[0-9]{2,3}") && norm.matches(
+                "(?:[0-9]{1,2}\\s*[X*]\\s*)?(?:LOCKZONE\\s*(?:CA?)?\\s*"+size+
+                "\\s*-\\s*600-R[O0Ö](?:\\s*\\+\\s*ALSC?\\s*\\d+-\\d+)?|EXCA\\s*"+size+
+                "\\s*-\\s*[1-9]V)(?:\\s+[+-]\\d+(?:[.,]\\d+)?)?")) return true;
         int ranges = 0;
         Matcher range = SIZE_RANGE.matcher(norm);
         while (range.find()) {

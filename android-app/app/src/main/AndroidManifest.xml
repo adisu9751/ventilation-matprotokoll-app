@@ -58,6 +58,8 @@
             android:exported="false" />
 
         <activity
+            android:name=".RowReviewActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity
             android:name=".SizeReviewActivity"
             android:exported="false" />
 

@@ -591,6 +591,7 @@ public final class ProtocolXlsx {
     }
 
     public static final class DrawingSheet {
+        public String correctionKey;
         public final String sheetName;
         public final List<ProtocolRow> rows;
 
