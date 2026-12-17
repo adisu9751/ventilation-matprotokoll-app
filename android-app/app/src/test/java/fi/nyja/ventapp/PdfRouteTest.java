@@ -13,8 +13,12 @@ public class PdfRouteTest {
     }
 
     private static List<String> analyze(List<OcrToken> page) {
+        return analyze(page,0);
+    }
+
+    private static List<String> analyze(List<OcrToken> page,int nativeCount) {
         List<OcrToken> clean=TokenCleanup.prepare(page);
-        List<Room> rooms=RoomScan.find(page,clean,Collections.emptyMap());
+        List<Room> rooms=PdfRoute.rooms(page,clean,Collections.emptyMap(),nativeCount,false);
         List<Vent> vents=ProtocolBuilder.ventsFromTokens(clean);
         List<String> result=new ArrayList<>();
         for (ProtocolRow r:ReviewItems.split(ProtocolBuilder.pair(rooms,vents))) {
@@ -113,8 +117,11 @@ public class PdfRouteTest {
                 }
                 List<String> full=analyze(all);
                 long fullTime=System.nanoTime()-start;
+                List<String> protectedRows=analyze(all,nativePage.size());
+                System.out.println("VENTCHECK protected="+protectedRows);
                 System.out.println("VENTCHECK pass="+pass+" direct="+direct+" directMs="+directTime/1e6+
                         " fullMs="+fullTime/1e6+" calls="+calls+" fast="+fast+" full="+full);
+                assertEquals(fast,protectedRows);
             }
         }
     }

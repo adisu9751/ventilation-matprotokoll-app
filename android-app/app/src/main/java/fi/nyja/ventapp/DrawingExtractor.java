@@ -103,7 +103,8 @@ public final class DrawingExtractor {
                             if (catalog.active(v.name,"supply".equals(v.kind))) vents.add(v);
                         }
                         if (vents.isEmpty()) continue;
-                        List<Room> rooms = fi.nyja.ventapp.engine.RoomScan.find(page,tokens,remembered);
+                        int nativeCount=pageNumber<=ocr.nativeCounts.size()?ocr.nativeCounts.get(pageNumber-1):0;
+                        List<Room> rooms = fi.nyja.ventapp.engine.PdfRoute.rooms(page,tokens,remembered,nativeCount,ocr.force);
                         hasRooms |= !rooms.isEmpty();
                         hasVents |= !vents.isEmpty();
                         for (ProtocolRow row : ProtocolBuilder.pair(rooms, vents)) {
@@ -171,12 +172,14 @@ public final class DrawingExtractor {
         final boolean force;
         PpOcr engine;
         int direct,fallback;
+        final List<Integer> nativeCounts=new ArrayList<>();
         LazyOcr(Context context) {
             this.context=context;
             force=context.getSharedPreferences("pdf_mode",0).getBoolean("force",false);
         }
         void reset() {
             direct=fallback=0;
+            nativeCounts.clear();
             if (engine!=null) engine.resetCounts();
         }
         PpOcr get() throws Exception {
@@ -282,6 +285,7 @@ public final class DrawingExtractor {
                 notes.add(message);
             }
             byPage.addAll(text.pages);
+            for (List<OcrToken> layer:text.pages) ocr.nativeCounts.add(layer.size());
             if (text.error==null) plain.addAll(text.direct);
         } catch (java.util.concurrent.CancellationException cancelled) {
             throw cancelled;
