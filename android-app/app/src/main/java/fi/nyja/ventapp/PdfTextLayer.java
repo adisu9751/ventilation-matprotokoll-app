@@ -25,6 +25,8 @@ public final class PdfTextLayer {
         public final String error;
         final List<List<OcrToken>> pages = new ArrayList<>();
 
+        final List<Boolean> direct = new ArrayList<>();
+
         Result(List<OcrToken> tokens, String error) {
             this.tokens = tokens;
             this.error = error;
@@ -48,6 +50,7 @@ public final class PdfTextLayer {
     public static Result read(byte[] pdf) {
         List<OcrToken> tokens = new ArrayList<OcrToken>();
         List<List<OcrToken>> byPage = new ArrayList<>();
+        List<Boolean> direct = new ArrayList<>();
         PDDocument document = null;
         try {
             document = PDDocument.load(pdf);
@@ -58,16 +61,20 @@ public final class PdfTextLayer {
                 float height = document.getPage(page).getMediaBox().getHeight();
                 if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
                 stripper.glyphs.clear();
+                stripper.unsafe=document.getPage(page).getRotation()!=0;
+                stripper.segments=0;
                 stripper.setStartPage(page + 1);
                 stripper.setEndPage(page + 1);
                 stripper.getText(document);
                 List<OcrToken> local = words(stripper.glyphs);
                 byPage.add(local);
+                direct.add(!stripper.unsafe && !local.isEmpty());
                 for (OcrToken t : local) tokens.add(new OcrToken(t.text,t.x,t.y+offset,t.confidence,t.w,t.h));
                 offset += height + 40f;
             }
             Result result = new Result(tokens, null);
             result.pages.addAll(byPage);
+            result.direct.addAll(direct);
             return result;
         } catch (java.util.concurrent.CancellationException cancelled) {
             throw cancelled;
@@ -189,6 +196,24 @@ public final class PdfTextLayer {
     private static final class WordStripper extends PDFTextStripper {
         private final List<Glyph> glyphs = new ArrayList<Glyph>();
 
+        boolean unsafe;
+        int segments;
+
+        // Observe the existing PDFBox pass. Images, forms, curves and dense
+        // paths may hide outlined labels even when a title is selectable.
+        @Override public void processOperator(com.tom_roush.pdfbox.contentstream.operator.Operator op,
+                List<com.tom_roush.pdfbox.cos.COSBase> args) throws java.io.IOException {
+            switch (op.getName()) {
+                case "Do": case "BI": case "ID": case "sh":
+                case "c": case "v": case "y": case "Tr":
+                    unsafe=true; break;
+                case "l": case "re":
+                    if (++segments>12) unsafe=true;
+                    break;
+            }
+            super.processOperator(op,args);
+        }
+
         private WordStripper() throws Exception {
             super();
             setSortByPosition(true);
@@ -199,9 +224,11 @@ public final class PdfTextLayer {
         protected void processTextPosition(TextPosition text) {
             String value = text.getUnicode();
             if (value == null || value.isEmpty()) {
+                unsafe=true;
                 return;
             }
             int dir = Math.round(text.getDir());
+            if (dir!=0 || value.indexOf('\uFFFD')>=0 || value.indexOf(0)>=0) unsafe=true;
             float x = text.getXDirAdj();
             float y = text.getYDirAdj();
             float w = Math.max(0.4f, text.getWidthDirAdj());

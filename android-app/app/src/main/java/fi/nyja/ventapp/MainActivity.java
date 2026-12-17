@@ -173,6 +173,8 @@ public class MainActivity extends Activity {
         });
         findViewById(R.id.editRows).setOnClickListener(v ->
                 startActivityForResult(new Intent(this, RowReviewActivity.class), REQ_REPORT));
+        ((android.widget.CheckBox)findViewById(R.id.fullOcr)).setChecked(
+                getSharedPreferences("pdf_mode",0).getBoolean("force",false));
         ventExample = findViewById(R.id.ventExample);
         ventExample.setText(VentFormatStore.load(this));
 
@@ -419,6 +421,8 @@ public class MainActivity extends Activity {
         ventExample.clearFocus();
         ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                 .hideSoftInputFromWindow(startButton.getWindowToken(), 0);
+        getSharedPreferences("pdf_mode",0).edit().putBoolean("force",
+                ((android.widget.CheckBox)findViewById(R.id.fullOcr)).isChecked()).apply();
         VentFormatStore.save(this, ventExample.getText().toString());
         progressBar.setProgress(0);
         progressBar.setVisibility(View.VISIBLE);
@@ -593,6 +597,7 @@ public class MainActivity extends Activity {
         }
         findViewById(R.id.pickPdfs).setVisibility(entries.isEmpty() || busy ? View.GONE : View.VISIBLE);
         ventExample.setEnabled(!busy);
+        findViewById(R.id.fullOcr).setEnabled(!busy);
         appendExisting.setEnabled(!busy);
         startButton.setText(busy ? R.string.cancel_read :
                 (entries.isEmpty() ? R.string.pick_pdfs : R.string.start));
