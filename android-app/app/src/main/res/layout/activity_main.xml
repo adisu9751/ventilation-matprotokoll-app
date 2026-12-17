@@ -55,19 +55,20 @@
             android:text="@string/start" />
 
         <Button
+            android:id="@+id/editRows"
+            style="@style/PrimaryButton"
+            android:layout_marginTop="@dimen/gap"
+            android:visibility="gone"
+            android:text="Granska alla rader" />
+
+        <Button
             android:id="@+id/download"
             android:visibility="gone"
-            style="@style/PrimaryButton"
+            style="@style/SecondaryButton"
             android:layout_marginTop="@dimen/gap"
             android:enabled="false"
             android:text="@string/download" />
 
-        <Button
-            android:id="@+id/reviewSizes"
-            style="@style/SecondaryButton"
-            android:visibility="gone"
-            android:layout_marginTop="4dp"
-            android:text="@string/review_sizes" />
 
         <TextView
             android:id="@+id/formError"
@@ -269,11 +270,6 @@
                 android:layout_marginTop="4dp"
                 android:orientation="vertical" />
 
-            <Button
-                android:id="@+id/editRows"
-                style="@style/SecondaryButton"
-                android:visibility="gone"
-                android:text="Granska och rätta rader" />
             <Button
                 android:id="@+id/reportError"
                 android:visibility="gone"

@@ -35,7 +35,6 @@ import fi.nyja.ventapp.engine.SheetNames;
 public class MainActivity extends Activity {
     private static final int REQ_DRAWINGS = 1;
     private static final int REQ_WORKBOOK = 4;
-    private static final int REQ_SIZES = 9;
     private static final int REQ_SETTINGS = 12;
     private static final int REQ_REPORT = 13;
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -156,11 +155,24 @@ public class MainActivity extends Activity {
                 start();
             }
         });
-        downloadButton.setOnClickListener(v -> saveExcel());
+        downloadButton.setOnClickListener(v -> {
+            int remaining = 0;
+            ExtractionService.State current = ExtractionService.state();
+            if (current.sheets != null) {
+                for (fi.nyja.ventapp.engine.ProtocolXlsx.DrawingSheet s : current.sheets) {
+                    for (fi.nyja.ventapp.engine.ProtocolRow row : s.rows) {
+                        if (row.decision.isEmpty()) remaining++;
+                    }
+                }
+            }
+            if (remaining == 0) { saveExcel(); return; }
+            new android.app.AlertDialog.Builder(this)
+                    .setMessage(remaining + " rader är inte granskade. De följer med i Excel.")
+                    .setPositiveButton("Granska", (dialog,which) -> findViewById(R.id.editRows).performClick())
+                    .setNegativeButton("Spara ändå", (dialog,which) -> saveExcel()).show();
+        });
         findViewById(R.id.editRows).setOnClickListener(v ->
                 startActivityForResult(new Intent(this, RowReviewActivity.class), REQ_REPORT));
-        findViewById(R.id.reviewSizes).setOnClickListener(v ->
-                startActivityForResult(new Intent(this, SizeReviewActivity.class), REQ_SIZES));
         ventExample = findViewById(R.id.ventExample);
         ventExample.setText(VentFormatStore.load(this));
 
@@ -252,7 +264,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_SIZES || requestCode == REQ_REPORT) {
+        if (requestCode == REQ_REPORT) {
             applyJob();
             return;
         }
@@ -483,9 +495,7 @@ public class MainActivity extends Activity {
                     }
                 }
             }
-            statusView.setText(state.needsSize
-                    ? getString(R.string.review_needed, state.pending.size())
-                    : getString(problem ? R.string.review_notes : R.string.finished));
+            statusView.setText(getString(problem ? R.string.review_notes : R.string.finished));
             showResultActions(true);
             refreshStartState();
             if (state.notes != null && !state.notes.isEmpty()) {
@@ -567,8 +577,6 @@ public class MainActivity extends Activity {
 
 
     private void showResultActions(boolean ready) {
-        findViewById(R.id.reviewSizes).setVisibility(ready && ExtractionService.state().needsSize
-                ? View.VISIBLE : View.GONE);
         downloadButton.setText(R.string.download);
         downloadButton.setEnabled(ready);
         downloadButton.setVisibility(ready ? View.VISIBLE : View.GONE);

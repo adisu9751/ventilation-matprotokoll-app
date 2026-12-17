@@ -14,7 +14,9 @@ public final class RowReviewActivity extends Activity {
     private final Set<Integer> edited = new HashSet<>();
     private final List<Integer> indices = new ArrayList<>();
     private Spinner sheet;
-    private CheckBox uncertain, remember;
+    private Spinner filter;
+    private TextView summary;
+    private CheckBox remember;
     private ListView list;
     private Button save;
     private boolean busy;
@@ -38,30 +40,37 @@ public final class RowReviewActivity extends Activity {
         SystemBarInsets.apply(this,root.getId());
         List<String> names = new ArrayList<>();
         for (DrawingSheet s : state.sheets) {
-            drafts.add(new DrawingSheet(s.sheetName,new ArrayList<>(s.rows)));
+            drafts.add(new DrawingSheet(s.sheetName,new ArrayList<>(s.reviewRows == null ? s.rows : s.reviewRows)));
             names.add(s.sheetName);
         }
         sheet = new Spinner(this);
         sheet.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
         root.addView(sheet);
-        uncertain = new CheckBox(this);
-        uncertain.setText("Visa bara osäkra eller ofullständiga rader");
-        uncertain.setOnClickListener(v -> refresh());
-        root.addView(uncertain);
+        if (names.size()==1) sheet.setVisibility(View.GONE);
+        filter = new Spinner(this);
+        filter.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Alla aktiva rader","Ej granskade","Osäkra","Godkända","Rättade och tillagda","Borttagna"}));
+        root.addView(filter);
+        summary = new TextView(this);
+        summary.setPadding(24,12,24,12);
+        summary.setTextSize(15);
+        root.addView(summary);
         list = new ListView(this);
         root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
-        list.setOnItemClickListener((p,v,i,id) -> edit(indices.get(i)));
+        list.setOnItemClickListener((p,v,i,id) -> choose(indices.get(i)));
         root.addView(action("+ Lägg till saknat don",v -> edit(-1)));
         remember = new CheckBox(this);
-        remember.setText("Kom ihåg lokalt för samma fil och avläsning");
+        remember.setText("Minns beslut för samma fil och avläsning");
         remember.setChecked(true);
         root.addView(remember);
         save = action("Spara och uppdatera Excel",v -> save());
         root.addView(save);
-        sheet.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(AdapterView<?> v,View row,int pos,long id) { refresh(); }
+        AdapterView.OnItemSelectedListener selection = new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> v,View row,int pos,long id) { refresh(); list.setSelection(0); }
             public void onNothingSelected(AdapterView<?> v) {}
-        });
+        };
+        sheet.setOnItemSelectedListener(selection);
+        filter.setOnItemSelectedListener(selection);
         refresh();
     }
 
@@ -76,20 +85,50 @@ public final class RowReviewActivity extends Activity {
         indices.clear();
         List<String> labels = new ArrayList<>();
         String room = "";
+        int page=-1, left=0, deleted=0;
+        int mode=filter.getSelectedItemPosition();
         for (int i=0;i<rows().size();i++) {
             ProtocolRow r = rows().get(i);
-            if (!r.room.isEmpty()) room=r.room;
+            if (r.page!=page || !r.room.isEmpty()) room=r.room;
+            page=r.page;
+            if (r.deleted()) deleted++;
+            if (r.decision.isEmpty()) left++;
+            if (r.deleted() != (mode==5)) continue;
+            if (mode==1 && !r.decision.isEmpty()) continue;
+            if (mode==3 && !r.decision.equals("ok")) continue;
+            if (mode==4 && !r.decision.equals("edit")) continue;
             boolean flag = r.unsure || room.isEmpty() || (r.exhaustName.isEmpty() && r.supplyName.isEmpty())
                     || (!r.exhaustName.isEmpty() && (r.exhaustBehov==null || value(r.exhaustSize).isEmpty()))
                     || (!r.supplyName.isEmpty() && (r.supplyBehov==null || value(r.supplySize).isEmpty()));
-            if (uncertain.isChecked() && !flag) continue;
+            if (mode==2 && (!flag || !r.decision.isEmpty())) continue;
             indices.add(i);
-            labels.add((i+1)+"   "+room+(flag?"   • Kontrollera":"")
+            String status=r.deleted()?"Borttagen":r.decision.equals("ok")?"Godkänd":
+                    r.decision.equals("edit")?"Rättad":flag?"Kontrollera":"Ej granskad";
+            labels.add((r.page>0?"Sida "+r.page+"  ·  ":"")+(room.isEmpty()?"Rum saknas":room)+"  ·  "+status
                     +side("Från",r.exhaustName,r.exhaustSize,r.exhaustBehov)
-                    +side("Till",r.supplyName,r.supplySize,r.supplyBehov));
+                    +side("Till",r.supplyName,r.supplySize,r.supplyBehov)
+                    +(r.decision.isEmpty() && !r.unsureReason.isEmpty()?"\n"+r.unsureReason:""));
         }
+        summary.setText((labels.isEmpty()?"Inga träffar":labels.size()+" visas")+"   ·   "+left+" kvar   ·   "+deleted+" borttagna");
         list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels));
         list.setSelection(Math.min(position,Math.max(0,labels.size()-1)));
+    }
+
+    private void choose(int index) {
+        if (busy) return;
+        ProtocolRow r=rows().get(index);
+        String[] actions=r.deleted()?new String[]{"Återställ rad"}:
+                new String[]{"Godkänn","Rätta","Ta bort från Excel","Markera som ej granskad"};
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Rad "+(index+1))
+                .setNegativeButton("Avbryt",null);
+        if (!r.raw.isEmpty()) b.setTitle("Rad "+(index+1)+"  ·  "+r.raw);
+        b.setItems(actions,(dialog,which)->{
+            if (!r.deleted() && which==1) { edit(index); return; }
+            String status=r.deleted()?r.decision.substring(1):which==0?"ok":which==2?"-"+r.decision:"";
+            rows().set(index,r.review(r.room,status,r.page));
+            edited.add(sheet.getSelectedItemPosition());
+            refresh();
+        }).show();
     }
 
     private Double flow(String s) {
@@ -123,16 +162,6 @@ public final class RowReviewActivity extends Activity {
         }
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(index<0?"Nytt don":"Rätta rad "+(index+1))
                 .setView(scroll).setNegativeButton("Avbryt",null).setPositiveButton("Klar",null);
-        if (index>=0) builder.setNeutralButton("Ta bort rad",(d,w)->{
-            data.remove(index);
-            if (!r.room.isEmpty() && index<data.size() && data.get(index).room.isEmpty()) {
-                ProtocolRow n=data.get(index);
-                data.set(index,new ProtocolRow(r.room,n.exhaustName,n.exhaustSize,n.exhaustBehov,
-                        n.supplyName,n.supplySize,n.supplyBehov,n.unsure,n.unsureReason,n.confidence,n.raw));
-            }
-            edited.add(sheet.getSelectedItemPosition());
-            refresh();
-        });
         AlertDialog dialog=builder.show();
         dialog.getButton(-1).setOnClickListener(v -> {
             for(int i=0;i<7;i++) fields[i]=input[i].getText().toString().trim();
@@ -144,7 +173,8 @@ public final class RowReviewActivity extends Activity {
             }
             try {
                 ProtocolRow changed=new ProtocolRow(fields[0],fields[1],fields[2].isEmpty()?null:fields[2],flow(fields[3]),
-                        fields[4],fields[5].isEmpty()?null:fields[5],flow(fields[6]),false,"",1,r.raw);
+                        fields[4],fields[5].isEmpty()?null:fields[5],flow(fields[6]),false,"",1,r.raw).review(fields[0],"edit",
+                                index<0 && !data.isEmpty()?data.get(data.size()-1).page:r.page);
                 if(index<0) data.add(changed); else data.set(index,changed);
                 edited.add(sheet.getSelectedItemPosition());
                 dialog.dismiss();
@@ -161,7 +191,11 @@ public final class RowReviewActivity extends Activity {
         boolean persist=remember.isChecked();
         new Thread(()->{
             try {
-                byte[] bytes=ProtocolXlsx.build(state.template,drafts,state.fromTemplate);
+                List<DrawingSheet> output=new ArrayList<>();
+                for (DrawingSheet draft:drafts) {
+                    output.add(new DrawingSheet(draft.sheetName,ProtocolRow.exported(draft.rows)));
+                }
+                byte[] bytes=ProtocolXlsx.build(state.template,output,state.fromTemplate);
                 android.content.SharedPreferences.Editor prefs=getSharedPreferences("row_edits",0).edit();
                 boolean complete=true;
                 for(int i:edited) {
@@ -169,14 +203,15 @@ public final class RowReviewActivity extends Activity {
                     String key=original.correctionKey;
                     if (key==null) { complete=false; continue; }
                     if (persist) prefs.putString(key,DrawingMemory.encode(drafts.get(i).rows));
-                    else prefs.remove(key);
+
                 }
                 boolean stored=prefs.commit() && complete;
                 runOnUiThread(()->{
                     for(int i:edited) {
                         List<ProtocolRow> target=state.sheets.get(i).rows;
                         target.clear();
-                        target.addAll(drafts.get(i).rows);
+                        target.addAll(output.get(i).rows);
+                        state.sheets.get(i).reviewRows=new ArrayList<>(drafts.get(i).rows);
                     }
                     state.xlsx=bytes;
                     message(stored?"Excel uppdaterad":"Excel uppdaterad. Alla rättelser kunde inte sparas lokalt.");

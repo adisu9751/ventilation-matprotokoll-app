@@ -23,6 +23,7 @@ public final class PdfTextLayer {
     public static final class Result {
         public final List<OcrToken> tokens;
         public final String error;
+        final List<List<OcrToken>> pages = new ArrayList<>();
 
         Result(List<OcrToken> tokens, String error) {
             this.tokens = tokens;
@@ -46,21 +47,30 @@ public final class PdfTextLayer {
 
     public static Result read(byte[] pdf) {
         List<OcrToken> tokens = new ArrayList<OcrToken>();
+        List<List<OcrToken>> byPage = new ArrayList<>();
         PDDocument document = null;
         try {
             document = PDDocument.load(pdf);
             WordStripper stripper = new WordStripper();
+            float offset = 0;
             int pages = document.getNumberOfPages();
             for (int page = 0; page < pages; page++) {
                 float height = document.getPage(page).getMediaBox().getHeight();
-                stripper.yShift = page * (height + 40f);
+                if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
                 stripper.glyphs.clear();
                 stripper.setStartPage(page + 1);
                 stripper.setEndPage(page + 1);
                 stripper.getText(document);
-                tokens.addAll(words(stripper.glyphs));
+                List<OcrToken> local = words(stripper.glyphs);
+                byPage.add(local);
+                for (OcrToken t : local) tokens.add(new OcrToken(t.text,t.x,t.y+offset,t.confidence,t.w,t.h));
+                offset += height + 40f;
             }
-            return new Result(tokens, null);
+            Result result = new Result(tokens, null);
+            result.pages.addAll(byPage);
+            return result;
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            throw cancelled;
         } catch (Throwable error) {
             String message = error.getMessage();
             if (message == null || message.trim().isEmpty()) {
@@ -75,7 +85,9 @@ public final class PdfTextLayer {
                 message = message + " (" + cause.getClass().getSimpleName()
                         + (detail == null ? "" : ": " + detail) + ")";
             }
-            return new Result(tokens, message);
+            Result partial = new Result(tokens, message);
+            partial.pages.addAll(byPage);
+            return partial;
         } finally {
             if (document != null) {
                 try {
@@ -176,7 +188,6 @@ public final class PdfTextLayer {
 
     private static final class WordStripper extends PDFTextStripper {
         private final List<Glyph> glyphs = new ArrayList<Glyph>();
-        private float yShift;
 
         private WordStripper() throws Exception {
             super();
@@ -192,7 +203,7 @@ public final class PdfTextLayer {
             }
             int dir = Math.round(text.getDir());
             float x = text.getXDirAdj();
-            float y = text.getYDirAdj() + yShift;
+            float y = text.getYDirAdj();
             float w = Math.max(0.4f, text.getWidthDirAdj());
             float h = Math.max(0.4f, text.getHeightDir());
             glyphs.add(new Glyph(value, x, y, w, h, dir));

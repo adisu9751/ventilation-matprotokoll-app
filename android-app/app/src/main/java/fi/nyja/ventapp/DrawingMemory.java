@@ -34,7 +34,7 @@ final class DrawingMemory {
         JSONArray data = new JSONArray();
         for (ProtocolRow r : rows) data.put(new JSONArray().put(r.room).put(r.exhaustName)
                 .put(r.exhaustSize).put(r.exhaustBehov).put(r.supplyName).put(r.supplySize)
-                .put(r.supplyBehov).put(r.unsure).put(r.unsureReason).put(r.raw));
+                .put(r.supplyBehov).put(r.unsure).put(r.unsureReason).put(r.raw).put(r.decision).put(r.page));
         return data.toString();
     }
 
@@ -45,13 +45,14 @@ final class DrawingMemory {
         List<ProtocolRow> next = new ArrayList<>();
         for (int i=0;i<data.length();i++) {
             JSONArray a=data.getJSONArray(i);
-            next.add(new ProtocolRow(a.getString(0),a.getString(1),a.optString(2,null),
-                    a.isNull(3)?null:a.getDouble(3),a.getString(4),a.optString(5,null),
+            next.add(new ProtocolRow(a.getString(0),a.getString(1),a.isNull(2)?null:a.getString(2),
+                    a.isNull(3)?null:a.getDouble(3),a.getString(4),a.isNull(5)?null:a.getString(5),
                     a.isNull(6)?null:a.getDouble(6),a.getBoolean(7),a.getString(8),
-                    a.getBoolean(7)?.5:1,a.getString(9)));
+                    a.getBoolean(7)?.5:1,a.getString(9)).review(a.getString(0),a.optString(10,""),a.optInt(11,0)));
         }
         s.rows.clear();
-        s.rows.addAll(next);
+        s.reviewRows = next;
+        s.rows.addAll(ProtocolRow.exported(next));
         return true;
     }
 }

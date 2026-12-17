@@ -593,6 +593,9 @@ public final class ProtocolBuilder {
         }
         if (vent.size == null || vent.size.isEmpty()) {
             reason.append("storlek saknas ").append(side).append(' ');
+        } else if (LearnedRules.current().match(LearnedRules.SIZE, vent.raw) == null
+                && !LabelParser.sizeIsClear(vent.raw, vent.size)) {
+            reason.append("kontrollera storlek ").append(side).append(' ');
         }
     }
 

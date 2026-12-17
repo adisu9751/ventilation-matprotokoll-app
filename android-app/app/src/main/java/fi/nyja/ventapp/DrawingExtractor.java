@@ -75,7 +75,7 @@ public final class DrawingExtractor {
                 final int index = i;
                 try {
                     ocr.resetCounts();
-                    List<OcrToken> tokens = readDrawing(context, ocr, entry, new TileProgress() {
+                    List<List<OcrToken>> pages = readDrawing(context, ocr, entry, new TileProgress() {
                         @Override
                         public void onTile(float fraction) {
                             if (progress != null) {
@@ -84,17 +84,21 @@ public final class DrawingExtractor {
                         }
                     }, notes);
                     if (progress != null) progress.onProgress(index, count, .82f, context.getString(R.string.phase_rooms));
-                    List<Room> rooms = ProtocolBuilder.roomsFromTokens(tokens);
-                    if (progress != null) progress.onProgress(index, count, .90f, context.getString(R.string.phase_vents));
-                    List<Vent> vents = ProtocolBuilder.ventsFromTokens(tokens);
-                    if (progress != null) progress.onProgress(index, count, .95f, context.getString(R.string.phase_pair));
-                    ProtocolBuilder.Prepared prepared = ProtocolBuilder.prepare(rooms, vents);
-                    List<ProtocolRow> rows = prepared.rows;
-                    int sheetIndex = sheets.size();
-                    for (int p = 0; p < prepared.pending.size(); p++) {
-                        pending.add(prepared.pending.get(p).atSheet(sheetIndex));
+                    List<ProtocolRow> rows = new ArrayList<>();
+                    boolean hasRooms = false, hasVents = false;
+                    int pageNumber = 0;
+                    for (List<OcrToken> page : pages) {
+                        pageNumber++;
+                        List<OcrToken> tokens = TokenCleanup.prepare(page);
+                        List<Room> rooms = ProtocolBuilder.roomsFromTokens(tokens);
+                        List<Vent> vents = ProtocolBuilder.ventsFromTokens(tokens);
+                        hasRooms |= !rooms.isEmpty();
+                        hasVents |= !vents.isEmpty();
+                        for (ProtocolRow row : ProtocolBuilder.pair(rooms, vents)) {
+                            rows.add(row.review(row.room, "", pageNumber));
+                        }
                     }
-                    if (rooms.isEmpty() && vents.isEmpty()) {
+                    if (!hasRooms && !hasVents) {
                         if (ocr.boxes == 0) {
                             notes.add(entry.name + ": OCR hittade 0 rutor. Ingen text att tolka.");
                         } else {
@@ -112,10 +116,10 @@ public final class DrawingExtractor {
                     } catch (java.io.IOException | org.json.JSONException e) {
                         notes.add(sheet + " – kunde inte läsa sparade rättelser");
                     }
-                    if (vents.isEmpty()) {
+                    if (!hasVents) {
                         notes.add(entry.name + ": inga kända don hittades.");
                     }
-                    if (rooms.isEmpty()) {
+                    if (!hasRooms) {
                         notes.add(entry.name + ": inga rumsnummer hittades.");
                     }
                 } catch (java.util.concurrent.CancellationException cancelled) {
@@ -134,7 +138,6 @@ public final class DrawingExtractor {
             throw new IllegalStateException("Ingen ritning kunde läsas.");
         }
         if (progress != null) progress.onProgress(count - 1, count, .99f, context.getString(R.string.phase_excel));
-        // Let the user open confirmed rows immediately, even before optional size review.
         byte[] xlsx = ProtocolXlsx.build(base, sheets, fromTemplate);
         return new Outcome(xlsx, notes, sheets, pending, base, fromTemplate);
     }
@@ -145,7 +148,7 @@ public final class DrawingExtractor {
         return new PpOcr(det, rec, context.getAssets().open("ocr/ppocr_keys.txt"));
     }
 
-    private static List<OcrToken> readDrawing(Context context, PpOcr ocr, DrawingEntry entry, TileProgress progress,
+    private static List<List<OcrToken>> readDrawing(Context context, PpOcr ocr, DrawingEntry entry, TileProgress progress,
             List<String> notes) throws Exception {
         List<OcrToken> tokens;
         if (DrawingEntry.KIND_PHOTO.equals(entry.kind) && entry.photoPath != null) {
@@ -159,7 +162,7 @@ public final class DrawingExtractor {
                     throw new IllegalStateException("Kunde inte öppna PDF:en.");
                 }
                 try {
-                    tokens = readPdf(context, ocr, fd, progress, notes, entry.name);
+                    return readPdf(context, ocr, fd, progress, notes, entry.name);
                 } finally {
                     fd.close();
                 }
@@ -180,8 +183,7 @@ public final class DrawingExtractor {
                 }
             }
         }
-        List<OcrToken> prepared = TokenCleanup.prepare(tokens);
-        return prepared;
+        return java.util.Collections.singletonList(tokens);
     }
 
     private static List<OcrToken> readBitmapFile(PpOcr ocr, String path, TileProgress progress)
@@ -212,9 +214,9 @@ public final class DrawingExtractor {
         return readTiled(ocr, bitmap, pointsPerPixel, 0, progress);
     }
 
-    private static List<OcrToken> readPdf(Context context, PpOcr ocr, ParcelFileDescriptor fd, TileProgress progress,
+    private static List<List<OcrToken>> readPdf(Context context, PpOcr ocr, ParcelFileDescriptor fd, TileProgress progress,
             List<String> notes, String drawingName) throws Exception {
-        List<OcrToken> tokens = new ArrayList<OcrToken>();
+        List<List<OcrToken>> byPage = new ArrayList<>();
         String label = drawingName == null ? "PDF" : drawingName;
         try {
             ParcelFileDescriptor copy = fd.dup();
@@ -233,9 +235,8 @@ public final class DrawingExtractor {
             if (text.error != null) {
                 String message = label + ": textlagret kunde inte läsas: " + text.error;
                 notes.add(message);
-            } else {
-                tokens.addAll(text.tokens);
             }
+            byPage.addAll(text.pages);
         } catch (java.util.concurrent.CancellationException cancelled) {
             throw cancelled;
         } catch (Exception ex) {
@@ -247,6 +248,8 @@ public final class DrawingExtractor {
             try {
             int pages = renderer.getPageCount();
             for (int p = 0; p < pages; p++) {
+                while (byPage.size() <= p) byPage.add(new ArrayList<>());
+                List<OcrToken> tokens = byPage.get(p);
                 PdfRenderer.Page page = renderer.openPage(p);
                 try {
                     // 300 dpi: an 8 pt label is about 33 px tall, inside the 20–40 px band.
@@ -258,11 +261,11 @@ public final class DrawingExtractor {
                     int tile = 1152;
                     int overlap = 430;
                     int step = Math.max(1, tile - overlap);
-                    int tilesX = Math.max(1, (fullW + step - 1) / step);
-                    int tilesY = Math.max(1, (fullH + step - 1) / step);
+                    int tilesX = 1 + Math.max(0, (fullW - tile + step - 1) / step);
+                    int tilesY = 1 + Math.max(0, (fullH - tile + step - 1) / step);
                     int total = Math.max(1, pages * tilesX * tilesY);
                     int done = p * tilesX * tilesY;
-                    float yShift = p * (page.getHeight() + 40);
+
                     for (int ty = 0; ty < tilesY; ty++) {
                         for (int tx = 0; tx < tilesX; tx++) {
                             if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
@@ -278,18 +281,20 @@ public final class DrawingExtractor {
                             Matrix matrix = new Matrix();
                             matrix.setScale(scale, scale);
                             matrix.postTranslate(-ox, -oy);
-                            page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                             try {
+                                bitmap.eraseColor(android.graphics.Color.WHITE);
+                                page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                                 if (!mostlyBlank(bitmap)) {
-                                    tokens.addAll(readAngles(ocr, bitmap, ox / scale, oy / scale + yShift, scale, votes));
+                                    tokens.addAll(readAngles(ocr, bitmap, ox / scale, oy / scale, scale, votes));
                                 }
                             } catch (java.util.concurrent.CancellationException cancelled) {
                                 throw cancelled;
                             } catch (Exception ex) {
                                 String message = label + ": OCR-rutan misslyckades: " + message(ex);
                                 notes.add(message);
+                            } finally {
+                                bitmap.recycle();
                             }
-                            bitmap.recycle();
                             if (progress != null) {
                                 progress.onTile(Math.min(1f, done / (float) total));
                             }
@@ -298,8 +303,9 @@ public final class DrawingExtractor {
                     // On a sideways scan orient the whole coordinate system, including
                     // the distance between text lines. Keep native PDF coordinates intact.
                     int turn = votes[1] > votes[3] ? 1 : 3;
-                    if (pages == 1 && firstToken == 0 && votes[turn] >= 5
-                            && votes[turn] > 2 * (votes[0] + votes[4-turn])) {
+                    if (votes[2] > votes[turn]) turn = 2;
+                    int others = votes[0]+votes[1]+votes[2]+votes[3]-votes[turn];
+                    if (firstToken == 0 && votes[turn] >= 5 && votes[turn] > 2 * others) {
                         for (int k = firstToken; k < tokens.size(); k++) {
                             OcrToken t = tokens.get(k);
                             double[] pos = OcrGeometry.rotateClockwise(t.x,t.y,page.getWidth(),page.getHeight(),turn*90);
@@ -319,7 +325,7 @@ public final class DrawingExtractor {
             String message = label + ": sidan kunde inte ritas: " + message(ex);
             notes.add(message);
         }
-        return tokens;
+        return byPage;
     }
 
     private static List<OcrToken> readTiled(PpOcr ocr, Bitmap bitmap, float pointsPerPixel, float yShift,
@@ -359,7 +365,7 @@ public final class DrawingExtractor {
     private static List<OcrToken> readAngles(PpOcr ocr, Bitmap tile, double originX, double originY, float pixelsPerPoint, int[] votes)
             throws Exception {
         List<OcrToken> tokens = new ArrayList<OcrToken>();
-        int[] angles = new int[]{0, 90, 270};
+        int[] angles = new int[]{0, 90, 270, 180};
         for (int angle : angles) {
             if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
             Bitmap view = angle == 0 ? tile : rotate(tile, angle);
@@ -402,7 +408,7 @@ public final class DrawingExtractor {
         for (int y = 0; y < height; y += step) {
             for (int x = 0; x < width; x += step) {
                 int color = bitmap.getPixel(x, y);
-                int gray = ((color >> 16) & 255);
+                int gray = Math.min(color & 255, Math.min((color >> 8) & 255, (color >> 16) & 255));
                 sum += gray;
                 count++;
                 if (gray < 210) {
