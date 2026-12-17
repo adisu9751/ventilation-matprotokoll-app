@@ -33,4 +33,4 @@ jobs:
       - run: gradle -p android-app :app:testUniversalDebugUnitTest
       - name: Show reference results
         if: always()
-        run: grep -h VENTCHECK android-app/app/build/test-results/testUniversalDebugUnitTest/*.xml || true
+        run: grep -hE 'VENTCHECK|ROOMCHECK' android-app/app/build/test-results/testUniversalDebugUnitTest/*.xml || true

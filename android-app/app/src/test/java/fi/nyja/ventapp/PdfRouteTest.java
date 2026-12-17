@@ -20,6 +20,7 @@ public class PdfRouteTest {
         List<OcrToken> clean=TokenCleanup.prepare(page);
         List<Room> rooms=PdfRoute.rooms(page,clean,Collections.emptyMap(),nativeCount,false);
         List<Vent> vents=ProtocolBuilder.ventsFromTokens(clean);
+        if (nativeCount>0) for(Room room:rooms) System.out.println("ROOMCHECK "+room.label()+" "+room.x+" "+room.y);
         List<String> result=new ArrayList<>();
         for (ProtocolRow r:ReviewItems.split(ProtocolBuilder.pair(rooms,vents))) {
             result.add(r.room+" "+(r.exhaustName.isEmpty()?r.supplyName+" +"+r.supplyBehov:r.exhaustName+" -"+r.exhaustBehov));
