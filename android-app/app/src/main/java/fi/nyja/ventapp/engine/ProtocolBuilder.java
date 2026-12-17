@@ -462,7 +462,7 @@ public final class ProtocolBuilder {
                     } else if (d<second) second=d;
                 }
                 boolean ambiguous=best!=null && second<ROOM_DIST && second-bestD<Math.max(8,bestD*.18);
-                if (best!=null && (bestD>ROOM_SURE || (best.number.isEmpty() && bestD>105))) best=null;
+                if (best!=null && ((bestD>ROOM_SURE && rooms.size()>1) || (best.number.isEmpty() && bestD>105))) best=null;
                 String key = best == null ? "" : best.label();
                 if (!grouped.containsKey(key)) {
                     grouped.put(key, new ArrayList<Vent>());
