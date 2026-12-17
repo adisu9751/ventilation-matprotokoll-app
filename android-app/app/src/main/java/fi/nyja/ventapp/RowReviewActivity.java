@@ -20,6 +20,8 @@ public final class RowReviewActivity extends Activity {
     private ListView list;
     private Button save;
     private boolean busy;
+    private VentCatalog catalog;
+    private final Set<String> history=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
     private Button action(String title, View.OnClickListener click) {
         Button b = new Button(this);
@@ -31,6 +33,8 @@ public final class RowReviewActivity extends Activity {
 
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        catalog=VentNameStore.load(this);
+        history.addAll(getSharedPreferences("room_history",0).getStringSet("names",Collections.emptySet()));
         state = ExtractionService.state();
         if (state.sheets == null || state.sheets.isEmpty()) { finish(); return; }
         LinearLayout root = new LinearLayout(this);
@@ -40,7 +44,7 @@ public final class RowReviewActivity extends Activity {
         SystemBarInsets.apply(this,root.getId());
         List<String> names = new ArrayList<>();
         for (DrawingSheet s : state.sheets) {
-            drafts.add(new DrawingSheet(s.sheetName,new ArrayList<>(s.reviewRows == null ? s.rows : s.reviewRows)));
+            drafts.add(new DrawingSheet(s.sheetName,ReviewItems.split(s.reviewRows == null ? s.rows : s.reviewRows)));
             names.add(s.sheetName);
         }
         sheet = new Spinner(this);
@@ -58,9 +62,10 @@ public final class RowReviewActivity extends Activity {
         list = new ListView(this);
         root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         list.setOnItemClickListener((p,v,i,id) -> choose(indices.get(i)));
-        root.addView(action("+ Lägg till saknat don",v -> edit(-1)));
+        root.addView(action("+ Lägg till saknat don",v -> new AlertDialog.Builder(this).setTitle("Nytt don").setItems(
+                new String[]{"Frånluft","Tilluft"}, (d,i)->edit(-1,i==1)).show()));
         remember = new CheckBox(this);
-        remember.setText("Minns beslut för samma fil och avläsning");
+        remember.setText("Minns även besluten för samma avläsning");
         remember.setChecked(true);
         root.addView(remember);
         save = action("Spara och uppdatera Excel",v -> save());
@@ -116,19 +121,17 @@ public final class RowReviewActivity extends Activity {
 
     private void choose(int index) {
         if (busy) return;
-        ProtocolRow r=rows().get(index);
-        String[] actions=r.deleted()?new String[]{"Återställ rad"}:
-                new String[]{"Godkänn","Rätta","Ta bort från Excel","Markera som ej granskad"};
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Rad "+(index+1))
-                .setNegativeButton("Avbryt",null);
-        if (!r.raw.isEmpty()) b.setTitle("Rad "+(index+1)+"  ·  "+r.raw);
-        b.setItems(actions,(dialog,which)->{
-            if (!r.deleted() && which==1) { edit(index); return; }
-            String status=r.deleted()?r.decision.substring(1):which==0?"ok":which==2?"-"+r.decision:"";
-            rows().set(index,r.review(r.room,status,r.page));
-            edited.add(sheet.getSelectedItemPosition());
-            refresh();
-        }).show();
+        ProtocolRow row=rows().get(index);
+        if (!row.deleted()) { edit(index,!row.supplyName.isEmpty()); return; }
+        new AlertDialog.Builder(this).setTitle(row.room).setMessage("Återställ donet?")
+                .setPositiveButton("Återställ",(d,w)->replace(index,row.review(row.room,row.decision.substring(1),row.page)))
+                .setNegativeButton("Avbryt",null).show();
+    }
+
+    private void replace(int index,ProtocolRow item) {
+        if (index<0) rows().add(item); else rows().set(index,item);
+        edited.add(sheet.getSelectedItemPosition());
+        refresh();
     }
 
     private Double flow(String s) {
@@ -137,49 +140,88 @@ public final class RowReviewActivity extends Activity {
         return Double.valueOf(s.replace(',','.'));
     }
 
-    private void edit(int index) {
+    private AutoCompleteTextView field(LinearLayout body,String title,String initial, Collection<String> options) {
+        TextView label=new TextView(this);
+        label.setText(title);
+        body.addView(label);
+        AutoCompleteTextView input=new AutoCompleteTextView(this);
+        input.setSingleLine();
+        input.setText(initial,false);
+        if (options!=null) {
+            input.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_dropdown_item_1line,new ArrayList<>(options)));
+            input.setThreshold(1);
+        }
+        body.addView(input);
+        return input;
+    }
+
+    private void edit(int index,boolean supply) {
         if (busy) return;
-        List<ProtocolRow> data = rows();
-        ProtocolRow r = index<0 ? new ProtocolRow("","",null,null,"",null,null,false,"",1) : data.get(index);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout body = new LinearLayout(this);
-        body.setPadding(32,8,32,8);
+        List<ProtocolRow> data=rows();
+        ProtocolRow r=index<0?new ProtocolRow("","",null,null,"",null,null,false,"",1):data.get(index);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout body=new LinearLayout(this);
+        int gap=(int)(20*getResources().getDisplayMetrics().density);
+        body.setPadding(gap,gap/2,gap,0);
         body.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(body);
-        String[] title={"Rum (tomt fortsätter föregående rum)","Frånluft • don","Storlek","Frånluft l/s per don",
-                "Tilluft • don","Storlek","Tilluft l/s per don"};
-        String[] fields={r.room,r.exhaustName,value(r.exhaustSize),value(r.exhaustBehov),
-                r.supplyName,value(r.supplySize),value(r.supplyBehov)};
-        EditText[] input=new EditText[7];
-        for (int i=0;i<7;i++) {
-            TextView label=new TextView(this);
-            label.setText(title[i]);
-            body.addView(label);
-            input[i]=new EditText(this);
-            input[i].setSingleLine();
-            input[i].setText(fields[i]);
-            body.addView(input[i]);
+        Set<String> names=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (VentCatalog.Row n:supply?catalog.tilluftRows():catalog.franluftRows()) {
+            if (n.enabled) names.add(n.key);
         }
-        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(index<0?"Nytt don":"Rätta rad "+(index+1))
-                .setView(scroll).setNegativeButton("Avbryt",null).setPositiveButton("Klar",null);
+        Set<String> rooms=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        rooms.addAll(history);
+        for (ProtocolRow item:data) {
+            if (!item.deleted() && !item.room.isEmpty() && !"okänt utrymme".equals(item.room)) rooms.add(item.room);
+            if (!item.deleted() && item.decision.equals("edit")) names.add(supply?item.supplyName:item.exhaustName);
+        }
+        names.remove("");
+        AutoCompleteTextView room=field(body,"Rum",r.room,rooms);
+        String original=supply?r.supplyName:r.exhaustName;
+        AutoCompleteTextView name=field(body,"Don",original,names);
+        name.setOnClickListener(v->name.showDropDown());
+        TextView label=new TextView(this);
+        label.setText("Storlek (mm)");
+        body.addView(label);
+        List<String> options=new ArrayList<>(ReviewItems.SIZES);
+        options.add(0,"Välj storlek");
+        Spinner size=new Spinner(this);
+        size.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,options));
+        size.setSelection(Math.max(0,options.indexOf(supply?r.supplySize:r.exhaustSize)));
+        body.addView(size);
+        Double previous=supply?r.supplyBehov:r.exhaustBehov;
+        AutoCompleteTextView need=field(body,"Behov (l/s)",value(previous),null);
+        need.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this)
+                .setTitle((supply?"Tilluft":"Frånluft")+(r.page>0?" · Sida "+r.page:""))
+                .setView(scroll).setNegativeButton("Avbryt",null).setPositiveButton(index<0?"Lägg till":"Godkänn",null);
+        if (index>=0) {
+            body.addView(action("Markera som ej granskad",null));
+            builder.setNeutralButton("Ta bort",(d,w)->replace(index,r.review(r.room,"-"+r.decision,r.page)));
+        }
         AlertDialog dialog=builder.show();
-        dialog.getButton(-1).setOnClickListener(v -> {
-            for(int i=0;i<7;i++) fields[i]=input[i].getText().toString().trim();
-            for(int k:new int[]{1,4}) if (fields[k].isEmpty() && (!fields[k+1].isEmpty() || !fields[k+2].isEmpty())) {
-                input[k].setError("Ange donnamn"); return;
+        if (index>=0) body.getChildAt(body.getChildCount()-1).setOnClickListener(v->{
+            replace(index,r.review(r.room,"",r.page)); dialog.dismiss();
+        });
+        dialog.getButton(-1).setOnClickListener(v->{
+            String place=room.getText().toString().trim();
+            String key=VentCatalog.normalizeKey(name.getText().toString());
+            if (place.isEmpty()) { room.setError("Ange rum"); return; }
+            if (!key.matches("[A-Z0-9][A-Z0-9-]{1,15}") || !key.matches(".*[A-Z].*")) {
+                name.setError("Ange donnamn med 2–16 tecken, t.ex. KSO"); return;
             }
-            if (fields[1].isEmpty() && fields[4].isEmpty() && fields[0].isEmpty()) {
-                input[0].setError("Ange rum eller don"); return;
-            }
-            try {
-                ProtocolRow changed=new ProtocolRow(fields[0],fields[1],fields[2].isEmpty()?null:fields[2],flow(fields[3]),
-                        fields[4],fields[5].isEmpty()?null:fields[5],flow(fields[6]),false,"",1,r.raw).review(fields[0],"edit",
-                                index<0 && !data.isEmpty()?data.get(data.size()-1).page:r.page);
-                if(index<0) data.add(changed); else data.set(index,changed);
-                edited.add(sheet.getSelectedItemPosition());
-                dialog.dismiss();
-                refresh();
-            } catch(NumberFormatException e) { message("Ange positivt flöde utan enhet, till exempel 12,5"); }
+            String diameter=size.getSelectedItemPosition()==0?null:(String)size.getSelectedItem();
+            Double amount;
+            try { amount=flow(need.getText().toString().trim()); }
+            catch(NumberFormatException e) { need.setError("Ange exempelvis 12,5"); return; }
+            boolean changed=index<0 || !place.equals(r.room) || !key.equalsIgnoreCase(original)
+                    || !Objects.equals(diameter,supply?r.supplySize:r.exhaustSize) || !Objects.equals(amount,previous);
+            String status=changed || "edit".equals(r.decision)?"edit":"ok";
+            int page=index<0 && !data.isEmpty()?data.get(data.size()-1).page:r.page;
+            String saved=key.equalsIgnoreCase(original)?original:key;
+            replace(index,new ProtocolRow(place,supply?"":saved,supply?null:diameter,supply?null:amount,
+                    supply?saved:"",supply?diameter:null,supply?amount:null,false,"",1,r.raw).review(place,status,page));
+            dialog.dismiss();
         });
     }
 
@@ -193,7 +235,7 @@ public final class RowReviewActivity extends Activity {
             try {
                 List<DrawingSheet> output=new ArrayList<>();
                 for (DrawingSheet draft:drafts) {
-                    output.add(new DrawingSheet(draft.sheetName,ProtocolRow.exported(draft.rows)));
+                    output.add(new DrawingSheet(draft.sheetName,ReviewItems.excel(draft.rows)));
                 }
                 byte[] bytes=ProtocolXlsx.build(state.template,output,state.fromTemplate);
                 android.content.SharedPreferences.Editor prefs=getSharedPreferences("row_edits",0).edit();
@@ -205,7 +247,17 @@ public final class RowReviewActivity extends Activity {
                     if (persist) prefs.putString(key,DrawingMemory.encode(drafts.get(i).rows));
 
                 }
-                boolean stored=prefs.commit() && complete;
+                VentCatalog updated=catalog;
+                Set<String> savedRooms=new HashSet<>(history);
+                for (int i:edited) for (ProtocolRow item:drafts.get(i).rows) {
+                    if (item.deleted() || item.decision.isEmpty()) continue;
+                    if (!item.room.isEmpty() && !"okänt utrymme".equalsIgnoreCase(item.room)) savedRooms.add(item.room);
+                    boolean supply=!item.supplyName.isEmpty();
+                    updated=updated.remember(supply?item.supplyName:item.exhaustName,supply);
+                }
+                VentNameStore.save(this,updated);
+                boolean roomsStored=getSharedPreferences("room_history",0).edit().putStringSet("names",savedRooms).commit();
+                boolean stored=prefs.commit() && complete && roomsStored;
                 runOnUiThread(()->{
                     for(int i:edited) {
                         List<ProtocolRow> target=state.sheets.get(i).rows;

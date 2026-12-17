@@ -51,8 +51,8 @@ final class DrawingMemory {
                     a.getBoolean(7)?.5:1,a.getString(9)).review(a.getString(0),a.optString(10,""),a.optInt(11,0)));
         }
         s.rows.clear();
-        s.reviewRows = next;
-        s.rows.addAll(ProtocolRow.exported(next));
+        s.reviewRows = fi.nyja.ventapp.engine.ReviewItems.split(next);
+        s.rows.addAll(fi.nyja.ventapp.engine.ReviewItems.excel(s.reviewRows));
         return true;
     }
 }

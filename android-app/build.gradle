@@ -1,3 +1,14 @@
 plugins {
     id "com.android.application" version "8.13.2" apply false
 }
+
+project(':app') {
+    pluginManager.withPlugin('com.android.application') {
+        androidComponents.finalizeDsl { config ->
+            if (config.defaultConfig.versionCode == 30) {
+                config.defaultConfig.versionCode = 31
+                config.defaultConfig.versionName = '1.31'
+            }
+        }
+    }
+}

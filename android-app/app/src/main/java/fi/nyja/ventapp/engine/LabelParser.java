@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 /** Port of matprotokoll/labels.py for vent labels. */
 public final class LabelParser {
-    private static final int[] SIZES = {630, 500, 450, 400, 355, 315, 250, 200, 160, 125, 100, 80};
+    private static final int[] SIZES = {630, 500, 450, 400, 355, 315, 250, 200, 160, 125, 100, 80, 60};
     private static volatile VentCatalog catalog = VentCatalog.defaults();
     private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final Pattern TOTAL_WORDS = Pattern.compile("(?i)TOT(?:ALT)?|SAMMANLAGT|SUMMA|SUM|YHTEENS[AÄ]|YHT");
@@ -47,7 +47,7 @@ public final class LabelParser {
 
     // The face plate and the ALS box are not the nominal vent diameter.
     private static final Pattern PRODUCT_SIZE = Pattern.compile(
-            "^\\s*(?:CA?\\s*)?[-Ø]?\\s*([1I2-6][0-9OIS]{2}|80)(?![0-9])");
+            "^\\s*(?:CA?\\s*)?[-Ø]?\\s*([1I2-6][0-9OIS]{2}|80|60)(?![0-9])");
     private static final Pattern ACCESSORY = Pattern.compile("\\+\\s*ALS[C]?\\s*\\d+\\s*-\\s*\\d+");
     private static final Pattern VARIANT = Pattern.compile("\\s*-\\s*(?:600(?:\\s*-\\s*R[O0Ö])?|[1-9]V)\\b");
 
@@ -103,7 +103,8 @@ public final class LabelParser {
                 qty = beforeSize;
             }
         }
-        String size = sizeFromRest(rest, name);
+        // Signed needs after a space or '+' are not nominal sizes.
+        String size = sizeFromRest(rest.split("(?:\\s+[+-]|\\+)(?=\\s*\\d)",2)[0], name);
         Double airflow = null;
         boolean signed = false;
         String flowText = norm;
@@ -376,7 +377,7 @@ public final class LabelParser {
         }
         int count = Integer.parseInt(match.group(1));
         int size = Integer.parseInt(match.group(2));
-        if (count < 2 || count >= 80 || size < 80) {
+        if (count < 2 || count >= 80 || size < 60) {
             return 1;
         }
         return count;

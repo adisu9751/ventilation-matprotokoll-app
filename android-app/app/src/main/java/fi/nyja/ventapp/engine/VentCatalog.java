@@ -104,6 +104,17 @@ public final class VentCatalog {
         return n;
     }
 
+    public boolean active(String name, boolean supply) {
+        Spec spec=find(canonicalKey(name));
+        return spec!=null && (supply?spec.tilluftOn:spec.franluftOn);
+    }
+
+    public VentCatalog remember(String name, boolean supply) {
+        String key=canonicalKey(normalizeKey(name));
+        if (active(key,supply)) return this;
+        return add(key,supply).setEnabled(key,supply,true);
+    }
+
     public String rejection(String raw, boolean tilluft) {
         String key = normalizeKey(raw);
         if (key.length() < 2) {
@@ -309,6 +320,15 @@ public final class VentCatalog {
             json.append("{\"name\":\"").append(escape(spec.key)).append("\",\"t\":")
                     .append(spec.tilluft).append(",\"f\":").append(spec.franluft).append('}');
         }
+        json.append("],\"extraSides\":[");
+        VentCatalog base=defaults();
+        first=true;
+        for (Spec spec:specs.values()) {
+            if (!spec.builtin) continue;
+            Spec original=base.specs.get(spec.key);
+            if (spec.tilluft && !original.tilluft) first=writeItem(json,first,spec.key+"|t");
+            if (spec.franluft && !original.franluft) first=writeItem(json,first,spec.key+"|f");
+        }
         json.append("]}");
         return json.toString();
     }
@@ -317,6 +337,10 @@ public final class VentCatalog {
         VentCatalog catalog = defaults();
         if (json == null || json.trim().isEmpty()) {
             return catalog;
+        }
+        for (String item : array(json, "extraSides")) {
+            int bar=item.indexOf('|');
+            if (bar>0) catalog=catalog.add(item.substring(0,bar),item.endsWith("|t"));
         }
         for (String item : array(json, "disabled")) {
             int bar = item.indexOf('|');

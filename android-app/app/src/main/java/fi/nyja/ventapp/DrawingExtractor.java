@@ -21,6 +21,8 @@ import fi.nyja.ventapp.engine.TokenCleanup;
 import fi.nyja.ventapp.engine.ProtocolRow;
 import fi.nyja.ventapp.engine.ProtocolXlsx;
 import fi.nyja.ventapp.engine.Room;
+import fi.nyja.ventapp.engine.ReviewItems;
+import fi.nyja.ventapp.engine.VentCatalog;
 import fi.nyja.ventapp.engine.RoomFormats;
 import fi.nyja.ventapp.engine.SheetNames;
 import fi.nyja.ventapp.engine.Vent;
@@ -56,7 +58,12 @@ public final class DrawingExtractor {
 
     public static Outcome extract(Context context, List<DrawingEntry> drawings, String existingUri, Progress progress)
             throws Exception {
-        VentNameStore.load(context);
+        VentCatalog catalog=VentNameStore.load(context);
+        java.util.Map<String,String> remembered=new java.util.HashMap<>();
+        for (String room:context.getSharedPreferences("room_history",0)
+                .getStringSet("names",java.util.Collections.emptySet())) {
+            remembered.put(room.toUpperCase(java.util.Locale.ROOT),room);
+        }
         VentFormatStore.load(context);
         LearnedRuleStore.load(context);
         RoomFormats.use(java.util.Collections.<RoomFormats.Derived>emptyList());
@@ -90,12 +97,20 @@ public final class DrawingExtractor {
                     for (List<OcrToken> page : pages) {
                         pageNumber++;
                         List<OcrToken> tokens = TokenCleanup.prepare(page);
-                        List<Room> rooms = ProtocolBuilder.roomsFromTokens(tokens);
-                        List<Vent> vents = ProtocolBuilder.ventsFromTokens(tokens);
+                        List<Vent> vents = new ArrayList<>();
+                        for (Vent v:ProtocolBuilder.ventsFromTokens(tokens)) {
+                            if (catalog.active(v.name,"supply".equals(v.kind))) vents.add(v);
+                        }
+                        if (vents.isEmpty()) continue;
+                        List<Room> rooms = ReviewItems.withRemembered(
+                                ProtocolBuilder.roomsFromTokens(tokens),tokens,remembered);
                         hasRooms |= !rooms.isEmpty();
                         hasVents |= !vents.isEmpty();
                         for (ProtocolRow row : ProtocolBuilder.pair(rooms, vents)) {
-                            rows.add(row.review(row.room, "", pageNumber));
+                            if (row.exhaustName.isEmpty() && row.supplyName.isEmpty()) continue;
+                            rows.add(new ProtocolRow(row.room,row.exhaustName,ReviewItems.size(row.exhaustSize),
+                                    row.exhaustBehov,row.supplyName,ReviewItems.size(row.supplySize),row.supplyBehov,
+                                    row.unsure,row.unsureReason,row.confidence,row.raw).review(row.room,"",pageNumber));
                         }
                     }
                     if (!hasRooms && !hasVents) {
@@ -119,7 +134,7 @@ public final class DrawingExtractor {
                     if (!hasVents) {
                         notes.add(entry.name + ": inga kända don hittades.");
                     }
-                    if (!hasRooms) {
+                    if (hasVents && !hasRooms) {
                         notes.add(entry.name + ": inga rumsnummer hittades.");
                     }
                 } catch (java.util.concurrent.CancellationException cancelled) {
