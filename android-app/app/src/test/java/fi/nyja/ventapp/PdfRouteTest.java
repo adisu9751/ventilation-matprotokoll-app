@@ -38,15 +38,20 @@ public class PdfRouteTest {
         assertEquals(5,rows.size());
         assertEquals(2,Collections.frequency(rows,"E125 WC kso -20.0"));
         assertTrue(rows.contains("E125 WC kts +20.0"));
-        assertEquals(2,Collections.frequency(rows,"E102 Aula eagle +45.0"));
+        assertEquals(2,Collections.frequency(rows,"E102 AULA eagle +45.0"));
     }
 
     @Test public void compareOnHost() throws Exception {
-        Path raster=Paths.get("build/vent-fixture.png");
+        Path raster=Paths.get("build/vent-fixture.ppm");
         org.junit.Assume.assumeTrue(Files.exists(raster));
         byte[] pdf=sample();
-        java.awt.image.BufferedImage image=javax.imageio.ImageIO.read(raster.toFile());
-        int width=image.getWidth(),height=image.getHeight();
+        byte[] image=Files.readAllBytes(raster);
+        int startOfPixels=0;
+        for(int lines=0;lines<3;) if(image[startOfPixels++]=='\n') lines++;
+        String[] header=new String(image,0,startOfPixels,java.nio.charset.StandardCharsets.US_ASCII).trim().split("\\s+");
+        assertEquals("P6",header[0]);
+        int width=Integer.parseInt(header[1]),height=Integer.parseInt(header[2]);
+        assertEquals(width*height*3,image.length-startOfPixels);
         Path assets=Paths.get("src/main/assets/ocr");
         try (PpOcr ocr=new PpOcr(Files.readAllBytes(assets.resolve("det.onnx")),
                 Files.readAllBytes(assets.resolve("rec.onnx")),Files.newInputStream(assets.resolve("ppocr_keys.txt")))) {
@@ -63,7 +68,11 @@ public class PdfRouteTest {
                 for (int y=0;y<height;y+=722) {
                     for (int x=0;x<width;x+=722) {
                         int w=Math.min(1152,width-x),h=Math.min(1152,height-y);
-                        int[] tile=image.getRGB(x,y,w,h,null,0,w);
+                        int[] tile=new int[w*h];
+                        for(int j=0;j<h;j++) for(int i=0;i<w;i++) {
+                            int pos=startOfPixels+3*((y+j)*width+x+i);
+                            tile[j*w+i]=0xff000000|((image[pos]&255)<<16)|((image[pos+1]&255)<<8)|(image[pos+2]&255);
+                        }
                         int dark=0, step=Math.max(2,Math.min(w,h)/120);
                         for (int j=0;j<h;j+=step) for(int i=0;i<w;i+=step)
                             if ((tile[j*w+i]&255)<210) dark++;

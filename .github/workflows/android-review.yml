@@ -26,7 +26,7 @@ jobs:
       - name: Render reference PDF for host comparison
         run: |
           if ! command -v pdftoppm >/dev/null; then sudo apt-get update && sudo apt-get install -y poppler-utils; fi
-          pdftoppm -r 300 -png -singlefile tests/fixtures/mini_ritning.pdf android-app/app/build/vent-fixture
+          pdftoppm -r 300 -singlefile tests/fixtures/mini_ritning.pdf android-app/app/build/vent-fixture
       - run: gradle -p android-app :app:testUniversalDebugUnitTest
       - name: Show reference results
         if: always()
