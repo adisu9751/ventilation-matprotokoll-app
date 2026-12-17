@@ -97,7 +97,7 @@ public final class PpOcr implements AutoCloseable {
                 recognized++;
             }
             String text = LatinScript.clean(raw);
-            if (text.length() < 2) {
+            if (text.length() < 2 && !text.matches("[1-9]")) {
                 continue;
             }
             kept++;

@@ -32,6 +32,7 @@ public class VentNamesActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(R.layout.activity_vent_names);
         SystemBarInsets.apply(this, R.id.ventNamesRoot);
         catalog = VentNameStore.load(this);
@@ -40,6 +41,15 @@ public class VentNamesActivity extends Activity {
         countView = findViewById(R.id.ventCount);
         errorView = findViewById(R.id.ventError);
         nameField = findViewById(R.id.newVentName);
+        nameField.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void afterTextChanged(android.text.Editable s) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) {
+                errorView.setText("");
+                render();
+                findViewById(R.id.ventScroll).scrollTo(0,0);
+            }
+        });
         typeSupply = findViewById(R.id.typeSupply);
         findViewById(R.id.addVent).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -80,12 +90,19 @@ public class VentNamesActivity extends Activity {
         countView.setText(getString(R.string.vent_count, catalog.activeCount()));
         fill(supplyList, catalog.tilluftRows());
         fill(exhaustList, catalog.franluftRows());
+        findViewById(R.id.supplyHeading).setVisibility(supplyList.getChildCount()==0?View.GONE:View.VISIBLE);
+        findViewById(R.id.exhaustHeading).setVisibility(exhaustList.getChildCount()==0?View.GONE:View.VISIBLE);
+        if (supplyList.getChildCount()+exhaustList.getChildCount()==0)
+            errorView.setText("Ingen träff. Välj riktning och lägg till namnet.");
     }
 
     private void fill(LinearLayout list, java.util.List<VentCatalog.Row> rows) {
         list.removeAllViews();
+        String query=VentCatalog.normalizeKey(nameField.getText().toString());
         for (int i = 0; i < rows.size(); i++) {
-            list.addView(rowView(rows.get(i)));
+            VentCatalog.Row item=rows.get(i);
+            if (item.key.contains(query) || VentCatalog.normalizeKey(item.label).contains(query))
+                list.addView(rowView(item));
         }
     }
 

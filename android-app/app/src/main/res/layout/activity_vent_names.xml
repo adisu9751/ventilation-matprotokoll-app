@@ -6,38 +6,21 @@
     android:background="@color/page_bg"
     android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_margin="12dp"
-        android:background="@drawable/bg_card"
-        android:orientation="vertical"
-        android:padding="12dp">
-
-        <TextView
+        <EditText
+            android:id="@+id/newVentName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/vent_names_title"
+            android:background="@drawable/bg_field"
+            android:hint="Sök eller lägg till ventilnamn"
+            android:inputType="textCapCharacters"
+            android:minHeight="56dp"
+            android:layout_margin="8dp"
+            android:imeOptions="actionDone"
+            android:singleLine="true"
             android:textColor="@color/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/ventCount"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/text_secondary"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/resetNames"
-            style="@style/SecondaryButton"
-            android:layout_marginTop="12dp"
-            android:text="@string/reset_names" />
-    </LinearLayout>
-
-    <ScrollView
+            android:textColorHint="@color/hint"
+            android:textSize="18sp" />
+    <ScrollView android:id="@+id/ventScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
@@ -50,58 +33,14 @@
             android:paddingRight="12dp"
             android:paddingBottom="12dp">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="8dp"
-                android:text="@string/tilluft"
-                android:textColor="@color/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:id="@+id/supplyList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:text="@string/franluft"
-                android:textColor="@color/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:id="@+id/exhaustList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-        </LinearLayout>
-    </ScrollView>
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="4dp">
 
-        <EditText
-            android:id="@+id/newVentName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_field"
-            android:hint="@string/new_vent_hint"
-            android:inputType="textCapCharacters"
-            android:minHeight="56dp"
-            android:singleLine="true"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/hint"
-            android:textSize="18sp" />
+
 
         <RadioGroup
             android:id="@+id/ventType"
@@ -142,4 +81,71 @@
             style="@style/PrimaryButton"
             android:text="@string/add_vent" />
     </LinearLayout>
+
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="8dp"
+                android:id="@+id/supplyHeading"
+                android:text="@string/tilluft"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/supplyList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:id="@+id/exhaustHeading"
+                android:text="@string/franluft"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/exhaustList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="12dp"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/vent_names_title"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ventCount"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/resetNames"
+            style="@style/SecondaryButton"
+            android:layout_marginTop="12dp"
+            android:text="@string/reset_names" />
+    </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
 </LinearLayout>

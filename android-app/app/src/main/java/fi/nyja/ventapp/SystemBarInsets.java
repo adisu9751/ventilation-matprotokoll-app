@@ -26,7 +26,7 @@ public final class SystemBarInsets {
             @Override
             public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
                 Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
-                        | WindowInsetsCompat.Type.displayCutout());
+                        | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             }

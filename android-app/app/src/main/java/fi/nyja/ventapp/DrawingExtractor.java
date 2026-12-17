@@ -102,8 +102,7 @@ public final class DrawingExtractor {
                             if (catalog.active(v.name,"supply".equals(v.kind))) vents.add(v);
                         }
                         if (vents.isEmpty()) continue;
-                        List<Room> rooms = ReviewItems.withRemembered(
-                                ProtocolBuilder.roomsFromTokens(tokens),tokens,remembered);
+                        List<Room> rooms = fi.nyja.ventapp.engine.RoomScan.find(page,tokens,remembered);
                         hasRooms |= !rooms.isEmpty();
                         hasVents |= !vents.isEmpty();
                         for (ProtocolRow row : ProtocolBuilder.pair(rooms, vents)) {
@@ -124,9 +123,13 @@ public final class DrawingExtractor {
                     String sheet = SheetNames.fromFileName(entry.name, usedNames);
                     usedNames.add(sheet);
                     ProtocolXlsx.DrawingSheet result = new ProtocolXlsx.DrawingSheet(sheet, rows);
+                    result.reviewRows=ReviewItems.split(rows);
+                    List<ProtocolRow> originalRows=new ArrayList<>(rows);
+                    rows.clear();
+                    rows.addAll(ReviewItems.excel(result.reviewRows));
                     sheets.add(result);
                     try {
-                        result.correctionKey = DrawingMemory.key(context, entry, rows);
+                        result.correctionKey = DrawingMemory.key(context, entry, originalRows);
                         if (DrawingMemory.restore(context, result)) notes.add(sheet + " – sparade rättelser inlästa");
                     } catch (java.io.IOException | org.json.JSONException e) {
                         notes.add(sheet + " – kunde inte läsa sparade rättelser");

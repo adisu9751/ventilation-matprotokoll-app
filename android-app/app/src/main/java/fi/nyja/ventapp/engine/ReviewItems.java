@@ -21,6 +21,7 @@ public final class ReviewItems {
             if (!r.exhaustName.isEmpty()) items.add(single(r,room,false));
             if (!r.supplyName.isEmpty()) items.add(single(r,room,true));
         }
+        RoomScan.sort(items);
         return items;
     }
 
@@ -43,8 +44,10 @@ public final class ReviewItems {
             if (!rooms.containsKey(r.room)) rooms.put(r.room,new ArrayList<>());
             rooms.get(r.room).add(r);
         }
-        for (Map<String,List<ProtocolRow>> rooms : pages.values()) {
-            for (List<ProtocolRow> group : rooms.values()) {
+        List<List<ProtocolRow>> groups=new ArrayList<>();
+        for (Map<String,List<ProtocolRow>> rooms:pages.values()) groups.addAll(rooms.values());
+        Collections.sort(groups,(a,b)->RoomScan.compare(a.get(0).room,b.get(0).room));
+        for (List<ProtocolRow> group : groups) {
                 List<ProtocolRow> out = new ArrayList<>(), in = new ArrayList<>();
                 for (ProtocolRow r : group) (r.supplyName.isEmpty()?out:in).add(r);
                 for (int i=0;i<Math.max(out.size(),in.size());i++) {
@@ -57,7 +60,6 @@ public final class ReviewItems {
                             s==null?null:s.supplyBehov,first.unsure,first.unsureReason,first.confidence,first.raw)
                             .review(room,pending?"":first.decision,first.page));
                 }
-            }
         }
         return result;
     }

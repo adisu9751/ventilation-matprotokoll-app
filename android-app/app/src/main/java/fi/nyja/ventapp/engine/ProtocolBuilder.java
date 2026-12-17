@@ -452,23 +452,29 @@ public final class ProtocolBuilder {
             for (Vent vent : vents) {
                 Room best = null;
                 double bestD = ROOM_DIST;
+                double second=Double.POSITIVE_INFINITY;
                 for (Room room : rooms) {
                     double d = dist(room.x, room.y, vent.x, vent.y);
                     if (d < bestD) {
+                        second=bestD;
                         bestD = d;
                         best = room;
-                    }
+                    } else if (d<second) second=d;
                 }
+                boolean ambiguous=best!=null && second<ROOM_DIST && second-bestD<Math.max(8,bestD*.18);
+                if (best!=null && (bestD>ROOM_SURE || (best.number.isEmpty() && bestD>105))) best=null;
                 String key = best == null ? "" : best.label();
                 if (!grouped.containsKey(key)) {
                     grouped.put(key, new ArrayList<Vent>());
                 }
                 grouped.get(key).add(vent);
                 if (best != null) {
-                    double conf = bestD > ROOM_SURE ? Math.min(best.confidence, 0.5) : best.confidence;
+                    double conf = ambiguous || bestD>110 ? Math.min(best.confidence, 0.5) : best.confidence;
                     Double previous = confidence.get(key);
                     confidence.put(key, previous == null ? conf : Math.min(previous, conf));
-                    if (bestD > ROOM_SURE) {
+                    if (ambiguous) {
+                        distanceNote.put(key,"flera rum lika nära – kontrollera rum");
+                    } else if (bestD > 110) {
                         distanceNote.put(key, "don långt från rumsnumret");
                     }
                 }

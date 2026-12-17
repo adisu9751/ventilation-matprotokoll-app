@@ -88,6 +88,7 @@ public final class RowReviewActivity extends Activity {
     private void refresh() {
         int position = list.getFirstVisiblePosition();
         indices.clear();
+        RoomScan.sort(rows());
         List<String> labels = new ArrayList<>();
         String room = "";
         int page=-1, left=0, deleted=0;
@@ -199,7 +200,10 @@ public final class RowReviewActivity extends Activity {
             body.addView(action("Markera som ej granskad",null));
             builder.setNeutralButton("Ta bort",(d,w)->replace(index,r.review(r.room,"-"+r.decision,r.page)));
         }
-        AlertDialog dialog=builder.show();
+        AlertDialog dialog=builder.create();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.getWindow().setGravity(Gravity.TOP);
+        dialog.show();
         if (index>=0) body.getChildAt(body.getChildCount()-1).setOnClickListener(v->{
             replace(index,r.review(r.room,"",r.page)); dialog.dismiss();
         });
@@ -217,7 +221,7 @@ public final class RowReviewActivity extends Activity {
             boolean changed=index<0 || !place.equals(r.room) || !key.equalsIgnoreCase(original)
                     || !Objects.equals(diameter,supply?r.supplySize:r.exhaustSize) || !Objects.equals(amount,previous);
             String status=changed || "edit".equals(r.decision)?"edit":"ok";
-            int page=index<0 && !data.isEmpty()?data.get(data.size()-1).page:r.page;
+            int page=index<0 && !data.isEmpty()?Collections.max(data,(a,b)->Integer.compare(a.page,b.page)).page:r.page;
             String saved=key.equalsIgnoreCase(original)?original:key;
             replace(index,new ProtocolRow(place,supply?"":saved,supply?null:diameter,supply?null:amount,
                     supply?saved:"",supply?diameter:null,supply?amount:null,false,"",1,r.raw).review(place,status,page));
