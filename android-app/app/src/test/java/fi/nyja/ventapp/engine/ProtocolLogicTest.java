@@ -862,8 +862,13 @@ public class ProtocolLogicTest {
         int save = main.indexOf("VentFormatStore.save(");
         assertTrue(save > 0 && main.indexOf("startForegroundService(intent)") > save);
         assertTrue(main.contains("R.string.cancel_read"));
-        assertTrue(layout.contains("@string/review_sizes"));
-        assertTrue(main.contains("R.id.reviewSizes"));
+        assertTrue(layout.contains("@+id/editRows"));
+        assertFalse(layout.contains("@+id/reviewSizes"));
+        assertTrue(main.contains("R.id.editRows"));
+        assertTrue(main.contains("RowReviewActivity.class"));
+        String extractor = new String(java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get("src/main/java/fi/nyja/ventapp/DrawingExtractor.java")), StandardCharsets.UTF_8);
+        assertTrue(extractor.contains("ProtocolBuilder.pair(rooms, vents)"));
         assertTrue(main.contains("R.drawable.bg_cancel"));
         assertTrue(main.contains("startActivity(view)"));
         String manifest = new String(java.nio.file.Files.readAllBytes(
