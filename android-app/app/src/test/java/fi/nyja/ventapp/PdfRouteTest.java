@@ -41,6 +41,23 @@ public class PdfRouteTest {
         assertEquals(2,Collections.frequency(rows,"E102 AULA eagle +45.0"));
     }
 
+    @Test public void mixedPagesKeepOcr() throws Exception {
+        try (com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(sample())) {
+            try (com.tom_roush.pdfbox.pdmodel.PDPageContentStream stream=
+                    new com.tom_roush.pdfbox.pdmodel.PDPageContentStream(doc,doc.getPage(0),
+                        com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode.APPEND,true)) {
+                stream.moveTo(10,20);
+                stream.curveTo(15,25,25,30,30,50);
+                stream.stroke();
+            }
+            java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+            doc.save(data);
+            PdfTextLayer.Result mixed=PdfTextLayer.read(data.toByteArray());
+            assertNull(mixed.error);
+            assertFalse(mixed.direct.get(0));
+        }
+    }
+
     @Test public void compareOnHost() throws Exception {
         Path raster=Paths.get("build/vent-fixture.ppm");
         org.junit.Assume.assumeTrue(Files.exists(raster));

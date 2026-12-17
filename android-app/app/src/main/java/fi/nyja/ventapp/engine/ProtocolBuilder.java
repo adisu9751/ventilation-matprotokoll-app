@@ -462,7 +462,11 @@ public final class ProtocolBuilder {
                     } else if (d<second) second=d;
                 }
                 boolean ambiguous=best!=null && second<ROOM_DIST && second-bestD<Math.max(8,bestD*.18);
-                if (best!=null && ((bestD>ROOM_SURE && rooms.size()>1) || (best.number.isEmpty() && bestD>105))) best=null;
+                // A long label can put its centre past the distance limit.
+                // Keep a clearly separated, aligned named room as a flagged suggestion.
+                boolean aligned=best!=null && !best.name.isEmpty() && bestD<=ROOM_SURE+24
+                        && Math.abs(vent.y-best.y)<=12 && second-bestD>=30;
+                if (best!=null && ((bestD>ROOM_SURE && rooms.size()>1 && !aligned) || (best.number.isEmpty() && bestD>105))) best=null;
                 String key = best == null ? "" : best.label();
                 if (!grouped.containsKey(key)) {
                     grouped.put(key, new ArrayList<Vent>());
