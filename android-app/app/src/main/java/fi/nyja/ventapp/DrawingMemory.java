@@ -25,6 +25,7 @@ final class DrawingMemory {
             }
             byte[] file = hash.digest();
             hash.update(file);
+            hash.update(("privacy-v1/"+Arrays.toString(e.masks)).getBytes("UTF-8"));
             hash.update(encode(rows).getBytes("UTF-8"));
             return android.util.Base64.encodeToString(hash.digest(),11);
         } catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }

@@ -129,6 +129,40 @@
             android:gravity="top"
             android:orientation="vertical"
             android:padding="@dimen/screen_padding">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="12dp"
+                android:background="@drawable/bg_card"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:text="Lokal avläsning • Ingen uppladdning från VentApp\nMarkera ritningshuvudet före start. Bladen får namn som Ritning 1. Kontrollera innehållet i Granska före export." />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/gap"
+                android:text="@string/list_heading"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/body_text"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/emptyList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/empty_list"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/body_text" />
+
+            <LinearLayout
+                android:id="@+id/fileList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical" />
+
+
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -252,31 +286,6 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="@dimen/body_text" />
             </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/gap"
-                android:text="@string/list_heading"
-                android:textColor="@color/text_primary"
-                android:textSize="@dimen/body_text"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/emptyList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/empty_list"
-                android:textColor="@color/text_secondary"
-                android:textSize="@dimen/body_text" />
-
-            <LinearLayout
-                android:id="@+id/fileList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="vertical" />
 
             <Button
                 android:id="@+id/reportError"

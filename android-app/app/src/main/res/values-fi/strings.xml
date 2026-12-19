@@ -48,7 +48,7 @@
     <string name="starting">Käynnistetään lukua…</string>
     <string name="start_error">Lukua ei voitu aloittaa. Yritä uudelleen.</string>
     <string name="need_name_and_drawings">Kirjoita Excel-tiedoston nimi ja valitse vähintään yksi piirustus.</string>
-    <string name="download">Avaa Excel-tiedosto</string>
+    <string name="download">Tallenna Excel-tiedosto</string>
     <string name="status_idle">Ei aloitettu</string>
     <string name="eta_idle">Arvioitu aika jäljellä: –</string>
     <string name="name_required">Kirjoita Excel-tiedoston nimi.</string>
@@ -61,7 +61,7 @@
     <string name="download_later">Lataus kytketään, kun luku on valmis.</string>
     <string name="photo_name">Kuva %1$d</string>
     <string name="crash_title">Sovellusta ei voitu avata</string>
-    <string name="crash_hint">Kopioi teksti ja lähetä se. Kopio tallennetaan Lataukset-kansioon nimellä ventapp-crashlog.txt, jos puhelin sallii sen.</string>
+    <string name="crash_hint">Virheraportti tallennetaan vain sovelluksen sisäiseen tallennustilaan.</string>
     <string name="crash_copy">Kopioi</string>
     <string name="crash_copied">Kopioitu.</string>
     <string name="settings_gear">⚙</string>

@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private static final int REQ_DRAWINGS = 1;
     private static final int REQ_WORKBOOK = 4;
     private static final int REQ_SETTINGS = 12;
+    private static final int REQ_MASK=18, REQ_MASK_START=19;
     private static final int REQ_REPORT = 13;
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -73,6 +74,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         try {
             createScreen(savedInstanceState);
         } catch (Throwable error) {
@@ -266,6 +268,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode==REQ_MASK || requestCode==REQ_MASK_START) {
+            if (resultCode!=RESULT_OK || data==null) return;
+            int pos=data.getIntExtra("position",-1);
+            int[] codes=data.getIntArrayExtra("masks");
+            if (pos<0 || pos>=entries.size() || codes==null || codes.length==0) return;
+            entries.get(pos).masks=codes;
+            onDrawingsChanged();
+            if (requestCode==REQ_MASK_START) start();
+            return;
+        }
         if (requestCode == REQ_REPORT) {
             applyJob();
             return;
@@ -384,14 +396,20 @@ public class MainActivity extends Activity {
         fileList.removeAllViews();
         emptyList.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
         for (int i = 0; i < entries.size(); i++) {
-            fileList.addView(createRow(entries.get(i)));
+            DrawingEntry e=entries.get(i);
+            fileList.addView(createRow(e));
+            Button mask=new Button(this);
+            mask.setAllCaps(false);
+            mask.setText(e.masks==null?"Kontrollera ritningshuvud":"Ändra skydd • "+e.masks.length+" sidor");
+            mask.setOnClickListener(v->preview(e,false));
+            fileList.addView(mask);
         }
     }
 
     private View createRow(final DrawingEntry entry) {
         View row = getLayoutInflater().inflate(R.layout.item_drawing, fileList, false);
         TextView name = row.findViewById(R.id.drawingName);
-        name.setText(entry.name);
+        name.setText("Ritning "+(entries.indexOf(entry)+1)+" · "+entry.name);
         row.findViewById(R.id.remove).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -409,6 +427,18 @@ public class MainActivity extends Activity {
         return row;
     }
 
+    private void preview(DrawingEntry entry,boolean startAfter) {
+        if (ExtractionService.state().running) return;
+        Intent i=new Intent(this,PrivacyActivity.class).putExtra("drawing",entry)
+                .putExtra("position",entries.indexOf(entry));
+        startActivityForResult(i,startAfter?REQ_MASK_START:REQ_MASK);
+    }
+
+    private boolean needsMask() {
+        for (DrawingEntry entry:entries) if (entry.masks==null) return true;
+        return false;
+    }
+
     private void start() {
         if (ExtractionService.state().running) {
             onDrawingsChanged();
@@ -418,6 +448,7 @@ public class MainActivity extends Activity {
             pickDrawings();
             return;
         }
+        for (DrawingEntry e:entries) if(e.masks==null) { preview(e,true); return; }
         ventExample.clearFocus();
         ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                 .hideSoftInputFromWindow(startButton.getWindowToken(), 0);
@@ -530,6 +561,17 @@ public class MainActivity extends Activity {
         }
         try {
             Uri uri = writeDownload(state.filename, state.xlsx);
+            new android.app.AlertDialog.Builder(this).setTitle("Excel-filen är sparad")
+                    .setMessage("Filen ligger i Hämtade filer. Om du öppnar den i en annan app får appen läsa innehållet.")
+                    .setNegativeButton("Klar",null)
+                    .setPositiveButton("Öppna i annan app",(d,w)->openWorkbook(uri)).show();
+        } catch (Exception ex) {
+            Toast.makeText(this,"Kunde inte spara Excel-filen.",Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openWorkbook(Uri uri) {
+        try {
             Intent view = new Intent(Intent.ACTION_VIEW);
             view.setDataAndType(uri, XLSX_MIME);
             view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -540,7 +582,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, R.string.no_excel, Toast.LENGTH_LONG).show();
             }
         } catch (Exception ex) {
-            Toast.makeText(this, ex.getMessage() == null ? "Kunde inte spara Excel-filen." : ex.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Kunde inte öppna Excel-filen.",Toast.LENGTH_LONG).show();
         }
     }
 
@@ -601,6 +643,7 @@ public class MainActivity extends Activity {
         appendExisting.setEnabled(!busy);
         startButton.setText(busy ? R.string.cancel_read :
                 (entries.isEmpty() ? R.string.pick_pdfs : R.string.start));
+        if (!busy && needsMask()) startButton.setText("Kontrollera skydd och starta");
         if (!done && !busy) formError.setText("");
     }
 }

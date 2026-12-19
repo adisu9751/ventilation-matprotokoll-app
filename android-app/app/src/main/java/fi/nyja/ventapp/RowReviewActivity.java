@@ -33,6 +33,7 @@ public final class RowReviewActivity extends Activity {
 
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         catalog=VentNameStore.load(this);
         history.addAll(getSharedPreferences("room_history",0).getStringSet("names",Collections.emptySet()));
         state = ExtractionService.state();
@@ -65,7 +66,7 @@ public final class RowReviewActivity extends Activity {
         root.addView(action("+ Lägg till saknat don",v -> new AlertDialog.Builder(this).setTitle("Nytt don").setItems(
                 new String[]{"Frånluft","Tilluft"}, (d,i)->edit(-1,i==1)).show()));
         remember = new CheckBox(this);
-        remember.setText("Minns även besluten för samma avläsning");
+        remember.setText("Spara beslut, rum och don på enheten");
         remember.setChecked(true);
         root.addView(remember);
         save = action("Spara och uppdatera Excel",v -> save());
@@ -201,6 +202,7 @@ public final class RowReviewActivity extends Activity {
             builder.setNeutralButton("Ta bort",(d,w)->replace(index,r.review(r.room,"-"+r.decision,r.page)));
         }
         AlertDialog dialog=builder.create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.getWindow().setGravity(Gravity.TOP);
         dialog.show();
@@ -259,8 +261,8 @@ public final class RowReviewActivity extends Activity {
                     boolean supply=!item.supplyName.isEmpty();
                     updated=updated.remember(supply?item.supplyName:item.exhaustName,supply);
                 }
-                VentNameStore.save(this,updated);
-                boolean roomsStored=getSharedPreferences("room_history",0).edit().putStringSet("names",savedRooms).commit();
+                if (persist) VentNameStore.save(this,updated);
+                boolean roomsStored=!persist || getSharedPreferences("room_history",0).edit().putStringSet("names",savedRooms).commit();
                 boolean stored=prefs.commit() && complete && roomsStored;
                 runOnUiThread(()->{
                     for(int i:edited) {

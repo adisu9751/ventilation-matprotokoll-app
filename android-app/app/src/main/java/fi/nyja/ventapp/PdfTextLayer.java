@@ -36,7 +36,9 @@ public final class PdfTextLayer {
     private PdfTextLayer() {
     }
 
-    public static Result read(Context context, byte[] pdf) {
+    public static Result read(Context context, byte[] pdf) { return read(context,pdf,null); }
+
+    static Result read(Context context, byte[] pdf, int[] masks) {
         try {
             if (context != null) {
                 PDFBoxResourceLoader.init(context.getApplicationContext());
@@ -44,10 +46,12 @@ public final class PdfTextLayer {
         } catch (Throwable ignored) {
             // Standard fonts still extract without the Android resource loader.
         }
-        return read(pdf);
+        return readPages(pdf,masks);
     }
 
-    public static Result read(byte[] pdf) {
+    public static Result read(byte[] pdf) { return readPages(pdf,null); }
+
+    private static Result readPages(byte[] pdf,int[] masks) {
         List<OcrToken> tokens = new ArrayList<OcrToken>();
         List<List<OcrToken>> byPage = new ArrayList<>();
         List<Boolean> direct = new ArrayList<>();
@@ -62,11 +66,23 @@ public final class PdfTextLayer {
                 if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
                 stripper.glyphs.clear();
                 stripper.unsafe=document.getPage(page).getRotation()!=0;
+                stripper.masked=masks!=null && masks[page]!=0;
                 stripper.segments=0;
                 stripper.setStartPage(page + 1);
                 stripper.setEndPage(page + 1);
                 stripper.getText(document);
                 List<OcrToken> local = words(stripper.glyphs);
+                if (stripper.masked) {
+                    com.tom_roush.pdfbox.pdmodel.common.PDRectangle crop=document.getPage(page).getCropBox();
+                    if (document.getPage(page).getRotation()!=0 || crop.getLowerLeftX()!=0 ||
+                            crop.getLowerLeftY()!=0 || crop.getHeight()!=height ||
+                            crop.getWidth()!=document.getPage(page).getMediaBox().getWidth()) {
+                        local.clear(); // Renderer determines the visible coordinates.
+                    } else {
+                        local=new fi.nyja.ventapp.engine.PrivacyMask(masks[page]).visible(
+                                local,crop.getWidth(),crop.getHeight());
+                    }
+                }
                 byPage.add(local);
                 direct.add(!stripper.unsafe && !local.isEmpty());
                 for (OcrToken t : local) tokens.add(new OcrToken(t.text,t.x,t.y+offset,t.confidence,t.w,t.h));
@@ -196,6 +212,7 @@ public final class PdfTextLayer {
     private static final class WordStripper extends PDFTextStripper {
         private final List<Glyph> glyphs = new ArrayList<Glyph>();
 
+        boolean masked;
         boolean unsafe;
         int segments;
 
@@ -229,6 +246,7 @@ public final class PdfTextLayer {
             }
             int dir = Math.round(text.getDir());
             if (dir!=0 || value.indexOf('\uFFFD')>=0 || value.indexOf(0)>=0) unsafe=true;
+            if (masked && dir!=0) return;
             float x = text.getXDirAdj();
             float y = text.getYDirAdj();
             float w = Math.max(0.4f, text.getWidthDirAdj());

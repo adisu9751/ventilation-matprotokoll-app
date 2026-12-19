@@ -1,20 +1,15 @@
 package fi.nyja.ventapp;
 
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.net.Uri;
 import android.os.Build;
-import android.os.Environment;
 import android.os.Process;
-import android.provider.MediaStore;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.OutputStream;
 import java.io.PrintStream;
 
 /** Writes a crash report and opens the Swedish error screen. */
@@ -103,7 +98,8 @@ public final class CrashLog {
         out.println(versionLabel(context));
         out.println("Tråd: " + (thread == null ? "?" : thread.getName()));
         out.println("Enhet: " + Build.MANUFACTURER + " " + Build.MODEL + " API " + Build.VERSION.SDK_INT);
-        error.printStackTrace(out);
+        out.println(error.getClass().getName());
+        for (StackTraceElement frame:error.getStackTrace()) out.println(frame.toString());
         out.flush();
         try {
             return buf.toString("UTF-8");
@@ -129,40 +125,6 @@ public final class CrashLog {
         } catch (Exception ignored) {
             // The screen still shows the text.
         }
-        String where = null;
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, FILE_NAME);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                Uri uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                if (uri != null) {
-                    OutputStream out = context.getContentResolver().openOutputStream(uri);
-                    if (out != null) {
-                        try {
-                            out.write(bytes);
-                        } finally {
-                            out.close();
-                        }
-                        where = "Downloads/" + FILE_NAME;
-                    }
-                }
-            } else {
-                File dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
-                    FileOutputStream out = new FileOutputStream(new File(dir, FILE_NAME));
-                    try {
-                        out.write(bytes);
-                    } finally {
-                        out.close();
-                    }
-                    where = dir.getAbsolutePath() + "/" + FILE_NAME;
-                }
-            }
-        } catch (Exception ignored) {
-            where = null;
-        }
-        return where;
+        return null;
     }
 }

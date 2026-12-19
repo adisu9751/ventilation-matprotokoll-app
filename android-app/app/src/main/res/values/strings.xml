@@ -48,7 +48,7 @@
     <string name="starting">Startar avläsningen…</string>
     <string name="start_error">Kunde inte starta avläsningen. Försök igen.</string>
     <string name="need_name_and_drawings">Fyll i namnet på Excel-filen och välj minst en ritning.</string>
-    <string name="download">Öppna Excel-fil</string>
+    <string name="download">Spara Excel-fil</string>
     <string name="status_idle">Inte startad</string>
     <string name="eta_idle">Beräknad tid kvar: –</string>
     <string name="name_required">Fyll i namnet på Excel-filen.</string>
@@ -61,7 +61,7 @@
     <string name="download_later">Nedladdningen kopplas på när avläsningen är riktig.</string>
     <string name="photo_name">Foto %1$d</string>
     <string name="crash_title">Appen kunde inte öppnas</string>
-    <string name="crash_hint">Kopiera texten och skicka den. En kopia sparas i Nedladdningar som ventapp-crashlog.txt när telefonen tillåter det.</string>
+    <string name="crash_hint">Felrapporten sparas endast i appens privata lagring.</string>
     <string name="crash_copy">Kopiera</string>
     <string name="crash_copied">Kopierat.</string>
     <string name="settings_gear">⚙</string>

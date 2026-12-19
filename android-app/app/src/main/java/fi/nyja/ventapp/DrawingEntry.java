@@ -12,6 +12,15 @@ public final class DrawingEntry implements Parcelable {
     public static final String KIND_IMAGE = "image";
     public static final String KIND_PHOTO = "photo";
 
+    public int[] masks;
+    public boolean isPdf() {
+        return KIND_PDF.equals(kind) || (name!=null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf"));
+    }
+    public int mask(int page) {
+        if (masks==null || page<0 || page>=masks.length || masks[page]<0)
+            throw new IllegalStateException("Kontrollera skyddet för alla sidor först.");
+        return masks[page];
+    }
     public final String name;
     public final String uri;
     public final String kind;
@@ -29,6 +38,7 @@ public final class DrawingEntry implements Parcelable {
         uri = in.readString();
         kind = in.readString();
         photoPath = in.readString();
+        masks=in.createIntArray();
     }
 
     @Override
@@ -37,6 +47,7 @@ public final class DrawingEntry implements Parcelable {
         dest.writeString(uri);
         dest.writeString(kind);
         dest.writeString(photoPath);
+        dest.writeIntArray(masks);
     }
 
     @Override
