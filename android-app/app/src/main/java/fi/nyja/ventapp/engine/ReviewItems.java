@@ -30,7 +30,9 @@ public final class ReviewItems {
         return new ProtocolRow(room,supply?"":r.exhaustName,supply?null:diameter,supply?null:r.exhaustBehov,
                 supply?r.supplyName:"",supply?diameter:null,supply?r.supplyBehov:null,
                 r.unsure || diameter==null,diameter==null?"Kontrollera storlek":r.unsureReason,
-                r.confidence,r.raw).review(room,r.decision,r.page);
+                r.confidence,(supply?r.supplyMark:r.exhaustMark)==null?r.raw:
+                        (supply?r.supplyMark:r.exhaustMark).text).review(room,r.decision,r.page)
+                .marks(supply?null:r.exhaustMark,supply?r.supplyMark:null);
     }
 
     // Keep individual decisions in reviewRows and pair only for Excel.

@@ -99,6 +99,12 @@ public final class LatinScript {
         }
     }
 
+    public static java.util.Set<String> roomNames() {
+        java.util.Set<String> names=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(ROOM_BY_KEY.values());
+        return names;
+    }
+
     private LatinScript() {
     }
 

@@ -116,7 +116,7 @@ public final class DrawingExtractor {
                             if (row.exhaustName.isEmpty() && row.supplyName.isEmpty()) continue;
                             rows.add(new ProtocolRow(row.room,row.exhaustName,ReviewItems.size(row.exhaustSize),
                                     row.exhaustBehov,row.supplyName,ReviewItems.size(row.supplySize),row.supplyBehov,
-                                    row.unsure,row.unsureReason,row.confidence,row.raw).review(row.room,"",pageNumber));
+                                    row.unsure,row.unsureReason,row.confidence,row.raw).review(row.room,"",pageNumber).marks(row.exhaustMark,row.supplyMark));
                         }
                     }
                     if (!hasRooms && !hasVents) {
@@ -134,6 +134,7 @@ public final class DrawingExtractor {
                     List<ProtocolRow> originalRows=new ArrayList<>(rows);
                     rows.clear();
                     rows.addAll(ReviewItems.excel(result.reviewRows));
+                    result.sourceIndex=index;
                     sheets.add(result);
                     try {
                         result.correctionKey = DrawingMemory.key(context, entry, originalRows);

@@ -6,8 +6,8 @@ project(':app') {
     pluginManager.withPlugin('com.android.application') {
         androidComponents.finalizeDsl { config ->
             if (config.defaultConfig.versionCode == 30) {
-                config.defaultConfig.versionCode = 35
-                config.defaultConfig.versionName = '1.35'
+                config.defaultConfig.versionCode = 36
+                config.defaultConfig.versionName = '1.36'
             }
         }
     }

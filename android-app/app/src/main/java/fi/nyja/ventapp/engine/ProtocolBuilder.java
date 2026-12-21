@@ -574,7 +574,8 @@ public final class ProtocolBuilder {
                     reason != null,
                     reason,
                     conf,
-                    raw));
+                    raw).marks(ex==null?null:new ProtocolRow.Mark(ex.x,ex.y,ex.raw),
+                            su==null?null:new ProtocolRow.Mark(su.x,su.y,su.raw)));
         }
         return rows;
     }

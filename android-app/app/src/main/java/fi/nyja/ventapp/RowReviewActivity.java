@@ -58,6 +58,7 @@ public final class RowReviewActivity extends Activity {
                 new String[]{"Alla aktiva rader","Behöver granskas","Osäkra","Godkända","Rättade och tillagda","Borttagna"}));
         filter.setSelection(1);
         root.addView(filter);
+        root.addView(action("Rumslista",v->roomList(null)));
         summary = new TextView(this);
         summary.setPadding(24,12,24,12);
         summary.setTextSize(15);
@@ -165,6 +166,41 @@ public final class RowReviewActivity extends Activity {
         return input;
     }
 
+    private void roomList(AutoCompleteTextView field) {
+        Set<String> names=LatinScript.roomNames();
+        for(String saved:history) names.add(ApprovedRows.name(saved));
+        for(DrawingSheet draft:drafts) for(ProtocolRow item:draft.rows)
+            if(!item.deleted() && ("edit".equals(item.decision) || "ok".equals(item.decision)))
+                names.add(ApprovedRows.name(item.room));
+        names.remove("");
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        EditText search=new EditText(this);
+        search.setHint("Sök namn eller förkortning");
+        search.setSingleLine();
+        box.addView(search);
+        ListView results=new ListView(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(names));
+        results.setAdapter(adapter);
+        box.addView(results,new LinearLayout.LayoutParams(-1,0,1));
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){adapter.getFilter().filter(s);}
+        });
+        AlertDialog picker=new AlertDialog.Builder(this).setTitle("Rumslista · "+names.size())
+                .setView(box).setNegativeButton("Stäng",null).create();
+        picker.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        picker.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if(field!=null) results.setOnItemClickListener((parent,v,i,id)->{
+            String code=ApprovedRows.number(field.getText().toString());
+            field.setText((code.isEmpty()?"":code+" ")+adapter.getItem(i),false);
+            picker.dismiss();
+        });
+        picker.show();
+        picker.getWindow().setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*.75));
+    }
+
     private void edit(int index,boolean supply) {
         if (busy) return;
         List<ProtocolRow> data=rows();
@@ -181,12 +217,24 @@ public final class RowReviewActivity extends Activity {
         }
         Set<String> rooms=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         rooms.addAll(history);
+        rooms.addAll(LatinScript.roomNames());
+        if(index>=0) {
+            int source=state.sheets.get(sheet.getSelectedItemPosition()).sourceIndex;
+            if(r.mark()!=null && state.sources!=null && source>=0 && source<state.sources.size()) {
+                body.addView(action("Visa på ritning",v->new DrawingDetail(this,state.sources.get(source),r)));
+            } else {
+                TextView missing=new TextView(this);
+                missing.setText("Ingen säker position för raden. "+r.raw);
+                body.addView(missing);
+            }
+        }
         for (ProtocolRow item:data) {
             if (!item.deleted() && !item.room.isEmpty() && !"okänt utrymme".equals(item.room)) rooms.add(item.room);
             if (!item.deleted() && item.decision.equals("edit")) names.add(supply?item.supplyName:item.exhaustName);
         }
         names.remove("");
         AutoCompleteTextView room=field(body,"Rum",r.room,rooms);
+        body.addView(action("Välj från rumslista",v->roomList(room)));
         String original=supply?r.supplyName:r.exhaustName;
         AutoCompleteTextView name=field(body,"Don",original,names);
         name.setOnClickListener(v->name.showDropDown());
@@ -234,7 +282,7 @@ public final class RowReviewActivity extends Activity {
             int page=index<0 && !data.isEmpty()?Collections.max(data,(a,b)->Integer.compare(a.page,b.page)).page:r.page;
             String saved=key.equalsIgnoreCase(original)?original:key;
             replace(index,new ProtocolRow(place,supply?"":saved,supply?null:diameter,supply?null:amount,
-                    supply?saved:"",supply?diameter:null,supply?amount:null,false,"",1,r.raw).review(place,status,page));
+                    supply?saved:"",supply?diameter:null,supply?amount:null,false,"",1,r.raw).review(place,status,page).marks(r.exhaustMark,r.supplyMark));
             dialog.dismiss();
         });
     }

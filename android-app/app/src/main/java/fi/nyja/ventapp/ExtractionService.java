@@ -109,6 +109,7 @@ public class ExtractionService extends Service {
                                 }
                             });
                     job.notes = outcome.notes;
+                    job.sources=items;
                     job.sheets = outcome.sheets;
                     job.template = outcome.template;
                     job.fromTemplate = outcome.fromTemplate;
@@ -203,6 +204,7 @@ public class ExtractionService extends Service {
         public volatile boolean needsSize;
         public volatile boolean fromTemplate;
         public volatile byte[] template;
+        public volatile List<DrawingEntry> sources;
         public volatile List<ProtocolXlsx.DrawingSheet> sheets;
         public volatile List<PendingSize> pending = new ArrayList<PendingSize>();
         public volatile List<String> notes = new ArrayList<String>();

@@ -21,6 +21,12 @@ public final class ApprovedRows {
         return new String[]{"",s};
     }
 
+    public static String number(String label) {
+        if(label.trim().matches("(?iu)[a-z]{0,2}-?\\d{1,5}(?:\\.\\d{1,3})?[a-z]?")
+                && !LatinScript.isKnownRoomName(parts(label)[1])) return label.trim();
+        return parts(label)[0];
+    }
+
     public static String name(String label) {
         String s=parts(label)[1].trim().replaceFirst("\\.$","");
         if (!s.matches("(?iu)[a-zåäöé][a-zåäöé ./-]*") || s.equalsIgnoreCase("okänt utrymme")) return "";
