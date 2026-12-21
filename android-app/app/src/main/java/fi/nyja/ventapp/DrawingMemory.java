@@ -42,6 +42,31 @@ final class DrawingMemory {
     static boolean restore(Context c, DrawingSheet s) throws JSONException {
         String saved = c.getSharedPreferences("row_edits",0).getString(s.correctionKey,null);
         if (saved == null) return false;
+        s.rows.clear();
+        s.reviewRows = fi.nyja.ventapp.engine.ReviewItems.split(decode(saved));
+        s.rows.addAll(fi.nyja.ventapp.engine.ReviewItems.excel(s.reviewRows));
+        return true;
+    }
+
+    static Set<String> approved(Context context) {
+        android.content.SharedPreferences prefs=context.getSharedPreferences("row_edits",0);
+        Set<String> saved=prefs.getStringSet("approved_v1",null);
+        if(saved!=null) return new HashSet<>(saved);
+        Set<String> keys=new HashSet<>();
+        for(Object value:prefs.getAll().values()) {
+            if (!(value instanceof String)) continue;
+            try {
+                for(ProtocolRow row:decode((String)value)) {
+                    if (!"ok".equals(row.decision) && !"edit".equals(row.decision)) continue;
+                    String key=fi.nyja.ventapp.engine.ApprovedRows.key(row);
+                    if(key!=null) keys.add(key);
+                }
+            } catch(JSONException ignored) { /* Skip unreadable old drawings. */ }
+        }
+        return keys;
+    }
+
+    private static List<ProtocolRow> decode(String saved) throws JSONException {
         JSONArray data = new JSONArray(saved);
         List<ProtocolRow> next = new ArrayList<>();
         for (int i=0;i<data.length();i++) {
@@ -51,9 +76,6 @@ final class DrawingMemory {
                     a.isNull(6)?null:a.getDouble(6),a.getBoolean(7),a.getString(8),
                     a.getBoolean(7)?.5:1,a.getString(9)).review(a.getString(0),a.optString(10,""),a.optInt(11,0)));
         }
-        s.rows.clear();
-        s.reviewRows = fi.nyja.ventapp.engine.ReviewItems.split(next);
-        s.rows.addAll(fi.nyja.ventapp.engine.ReviewItems.excel(s.reviewRows));
-        return true;
+        return next;
     }
 }

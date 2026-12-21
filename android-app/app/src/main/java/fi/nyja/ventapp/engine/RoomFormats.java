@@ -144,7 +144,7 @@ public final class RoomFormats {
             if (font < 1) {
                 font = 8;
             }
-            if (Math.abs(token.y - other.y) <= font * 0.8) {
+            if (Math.abs(token.y - other.y) <= font * 0.8 && Math.abs(token.x-other.x) <= (token.w+other.w)*.5+font*3) {
                 return true;
             }
         }

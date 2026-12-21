@@ -62,8 +62,10 @@ public final class DrawingExtractor {
         java.util.Map<String,String> remembered=new java.util.HashMap<>();
         for (String room:context.getSharedPreferences("room_history",0)
                 .getStringSet("names",java.util.Collections.emptySet())) {
-            remembered.put(room.toUpperCase(java.util.Locale.ROOT),room);
+            String name=fi.nyja.ventapp.engine.ApprovedRows.name(room);
+            if(!name.isEmpty()) remembered.put(name.toUpperCase(java.util.Locale.ROOT),name);
         }
+        java.util.Set<String> accepted=DrawingMemory.approved(context);
         VentFormatStore.load(context);
         LearnedRuleStore.load(context);
         RoomFormats.use(java.util.Collections.<RoomFormats.Derived>emptyList());
@@ -139,6 +141,10 @@ public final class DrawingExtractor {
                     } catch (java.io.IOException | org.json.JSONException e) {
                         notes.add(sheet + " – kunde inte läsa sparade rättelser");
                     }
+                    int matched=fi.nyja.ventapp.engine.ApprovedRows.apply(result.reviewRows,accepted);
+                    result.rows.clear();
+                    result.rows.addAll(ReviewItems.excel(result.reviewRows));
+                    if(matched>0) notes.add(alias+" · "+matched+" matchade tidigare godkännanden");
                     if (ocr.direct+ocr.fallback>0) {
                         long ms=android.os.SystemClock.elapsedRealtime()-started;
                         notes.add(alias+" · Direktlästa sidor "+ocr.direct+" · OCR-sidor "+ocr.fallback

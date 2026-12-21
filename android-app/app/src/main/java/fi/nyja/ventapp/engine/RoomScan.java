@@ -7,9 +7,9 @@ import java.util.regex.*;
 public final class RoomScan {
     private RoomScan() {}
     private static final Pattern CODE=Pattern.compile(
-            "(?iu)^([a-zåäö]{0,2}[- ]?\\d{1,5}(?:[.]\\d{1,3})?[a-z]?)(?:\\s*[:–-]?\\s+([a-zåäö][a-zåäö /-]{1,39}))?$");
+            "(?iu)^([a-zåäöé]{0,2}[- ]?\\d{1,5}(?:[.]\\d{1,3})?[a-z]?)(?:\\s*[:–-]?\\s+([a-zåäöé][a-zåäöé ./-]{1,39}))?$");
     private static final Pattern NUMBER=Pattern.compile("^(?:[A-Za-zÅÄÖåäö]{0,3}[- ]?)?(\\d+)(?:[.](\\d+))?");
-    private static final Pattern WORD=Pattern.compile("(?iu)[a-zåäö][a-zåäö /-]{1,39}");
+    private static final Pattern WORD=Pattern.compile("(?iu)[a-zåäöé][a-zåäöé ./-]{1,39}");
 
     private static String key(String s) { return s.trim().toUpperCase(Locale.ROOT); }
     private static boolean name(String s, Map<String,String> memory) {
@@ -23,12 +23,35 @@ public final class RoomScan {
             String s=t.text.trim();
             if (s.matches("[1-9]") || (CODE.matcher(s).matches() && !labels.contains(t))) labels.add(t);
         }
+        // Join only dictionary phrases with a small physical gap on one baseline.
+        List<OcrToken> line=new ArrayList<>(raw);
+        Collections.sort(line,(a,b)->Double.compare(a.x,b.x));
+        for(int i=0;i<line.size();i++) {
+            OcrToken a=line.get(i);
+            if(a.w<=0 || a.h<=0 || !WORD.matcher(a.text.trim()).matches()) continue;
+            for(int j=i+1;j<line.size();j++) {
+                OcrToken b=line.get(j);
+                if(b.x-a.x>a.w/2+12*a.h) break;
+                double gap=b.x-a.x-(a.w+b.w)/2;
+                if(b.w<=0 || Math.abs(a.y-b.y)>.45*a.h || gap<-.2*a.h || gap>1.3*a.h) continue;
+                String phrase=a.text.trim()+" "+b.text.trim();
+                if(!LatinScript.isKnownRoomName(phrase) && !memory.containsKey(key(phrase))) continue;
+                labels.remove(a);
+                labels.remove(b);
+                labels.add(0,new OcrToken(phrase,(a.x-a.w/2+b.x+b.w/2)/2,a.y,
+                        Math.min(a.confidence,b.confidence),a.w+b.w+gap,a.h));
+                break;
+            }
+        }
         List<OcrToken> areas=RoomFormats.areaLabels(labels);
         List<OcrToken> words=new ArrayList<>(), numbers=new ArrayList<>();
         for (OcrToken t:labels) {
             if (t.confidence<.45 || RoomFormats.isAreaPiece(areas,t)) continue;
             String s=t.text.trim();
-            if (name(s,memory)) words.add(t);
+            String[] parts=ApprovedRows.parts(s);
+            if (!parts[0].isEmpty() && name(parts[1],memory)) {
+                numbers.add(new OcrToken(parts[0]+" "+parts[1],t.x,t.y,t.confidence,t.w,t.h));
+            } else if (name(s,memory)) words.add(t);
             else if (!s.startsWith("-") && CODE.matcher(s).matches()) numbers.add(t);
         }
         Collections.sort(numbers,(a,b)->Double.compare(a.x,b.x));
@@ -39,6 +62,7 @@ public final class RoomScan {
             Matcher m=CODE.matcher(t.text.trim());
             if (!m.matches()) continue;
             String code=key(m.group(1)).replace(" ","");
+            double certainty=t.confidence;
             String title=m.group(2);
             if (title==null) {
                 OcrToken best=null;
@@ -52,12 +76,12 @@ public final class RoomScan {
                     double d=line?dx*.65+dy:dy+dx*.6;
                     if ((line || stack) && d<score) { score=d; best=w; }
                 }
-                if (best!=null) { title=best.text.trim(); used.add(best); }
+                if (best!=null) { title=best.text.trim(); used.add(best); certainty=Math.min(certainty,best.confidence); }
             }
             if (title==null && !memory.containsKey(key(t.text))) continue;
             if (title!=null && LabelParser.parse(title,0,0,1)!=null && !name(title,memory)) continue;
             if (code.matches("\\d+\\.\\d+") && title==null) continue;
-            add(found,new Room(code,title==null?"":LatinScript.correctRoomName(title),t.x,t.y,t.confidence));
+            add(found,new Room(code,title==null?"":LatinScript.correctRoomName(title),t.x,t.y,certainty));
         }
         // Keep the established recognizer for joined OCR words and unusual layouts.
         for (Room r:ProtocolBuilder.roomsFromTokens(prepared)) add(found,r);
@@ -69,7 +93,7 @@ public final class RoomScan {
             for (Room r:found) if (Math.hypot(w.x-r.x,w.y-r.y)<32) { close=true; break; }
             if (!close) {
                 String saved=memory.get(key(s));
-                add(found,new Room("",saved==null?LatinScript.correctRoomName(s):saved,w.x,w.y,.55));
+                add(found,new Room("",saved==null?LatinScript.correctRoomName(s):saved,w.x,w.y,(saved!=null || LatinScript.isKnownRoomName(s))?w.confidence:.55));
             }
         }
         // A fixed band avoids a non-transitive "almost the same Y" comparator.

@@ -20,6 +20,7 @@ public final class RowReviewActivity extends Activity {
     private ListView list;
     private Button save;
     private boolean busy;
+    private final Map<String,Boolean> updates=new HashMap<>();
     private VentCatalog catalog;
     private final Set<String> history=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
@@ -54,7 +55,8 @@ public final class RowReviewActivity extends Activity {
         if (names.size()==1) sheet.setVisibility(View.GONE);
         filter = new Spinner(this);
         filter.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Alla aktiva rader","Ej granskade","Osäkra","Godkända","Rättade och tillagda","Borttagna"}));
+                new String[]{"Alla aktiva rader","Behöver granskas","Osäkra","Godkända","Rättade och tillagda","Borttagna"}));
+        filter.setSelection(1);
         root.addView(filter);
         summary = new TextView(this);
         summary.setPadding(24,12,24,12);
@@ -102,7 +104,7 @@ public final class RowReviewActivity extends Activity {
             if (r.decision.isEmpty()) left++;
             if (r.deleted() != (mode==5)) continue;
             if (mode==1 && !r.decision.isEmpty()) continue;
-            if (mode==3 && !r.decision.equals("ok")) continue;
+            if (mode==3 && !r.decision.equals("ok") && !r.decision.equals("auto")) continue;
             if (mode==4 && !r.decision.equals("edit")) continue;
             boolean flag = r.unsure || room.isEmpty() || (r.exhaustName.isEmpty() && r.supplyName.isEmpty())
                     || (!r.exhaustName.isEmpty() && (r.exhaustBehov==null || value(r.exhaustSize).isEmpty()))
@@ -110,7 +112,7 @@ public final class RowReviewActivity extends Activity {
             if (mode==2 && (!flag || !r.decision.isEmpty())) continue;
             indices.add(i);
             String status=r.deleted()?"Borttagen":r.decision.equals("ok")?"Godkänd":
-                    r.decision.equals("edit")?"Rättad":flag?"Kontrollera":"Ej granskad";
+                    r.decision.equals("auto")?"Tidigare godkänd kombination":r.decision.equals("edit")?"Rättad":flag?"Kontrollera":"Ej granskad";
             labels.add((r.page>0?"Sida "+r.page+"  ·  ":"")+(room.isEmpty()?"Rum saknas":room)+"  ·  "+status
                     +side("Från",r.exhaustName,r.exhaustSize,r.exhaustBehov)
                     +side("Till",r.supplyName,r.supplySize,r.supplyBehov)
@@ -131,6 +133,12 @@ public final class RowReviewActivity extends Activity {
     }
 
     private void replace(int index,ProtocolRow item) {
+        if(index>=0) {
+            String old=ApprovedRows.key(rows().get(index));
+            if(old!=null) updates.put(old,false);
+        }
+        String key=ApprovedRows.key(item);
+        if(key!=null && !item.deleted() && !item.decision.isEmpty()) updates.put(key,true);
         if (index<0) rows().add(item); else rows().set(index,item);
         edited.add(sheet.getSelectedItemPosition());
         refresh();
@@ -245,6 +253,14 @@ public final class RowReviewActivity extends Activity {
                 }
                 byte[] bytes=ProtocolXlsx.build(state.template,output,state.fromTemplate);
                 android.content.SharedPreferences.Editor prefs=getSharedPreferences("row_edits",0).edit();
+                if(persist) {
+                    Set<String> approved=DrawingMemory.approved(this);
+                    for(Map.Entry<String,Boolean> update:updates.entrySet()) {
+                        if(update.getValue()) approved.add(update.getKey());
+                        else approved.remove(update.getKey());
+                    }
+                    prefs.putStringSet("approved_v1",approved);
+                }
                 boolean complete=true;
                 for(int i:edited) {
                     DrawingSheet original=state.sheets.get(i);

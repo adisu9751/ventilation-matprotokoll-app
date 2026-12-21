@@ -86,6 +86,14 @@ public final class LatinScript {
     private static final java.util.Map<String, String> ROOM_BY_KEY = new java.util.HashMap<String, String>();
 
     static {
+        String extra =
+                "SOV|VARD|V-RUM|SOVR|FÖRR|KLK|TVÄTTST|BAD|DUSCH|KONT|KORR|STÄD|RWC|HWC|TVÄTTRUM|"+
+                "Teknikrum|Fläktrum|Elrum|Städrum|Städskrubb|Omklädningsrum|Mötesrum|Konferensrum|Pausrum|Personalrum|Klassrum|Trapphus|Vind|Källare|Lager|Verkstad|Matplats|Duschrum|"+
+                "MH|OH|KPH|TK|ET|VH|PH|VAR|RT|KT|TH|PKH|LJH|IVKH|SK|KHH|WC|"+
+                "Kodinhoitohuone|Ruokailuhuone|Vaatehuone|Työhuone|Lastenhuone|Vierashuone|Tekninen tila|IV-konehuone|Konehuone|Sähkötila|Siivouskomero|Siivoushuone|Pukuhuone|Suihku|Taukotila|Neuvotteluhuone|Luokkahuone|Porrashuone|Autotalli|Kellari|Ullakko|Keittokomero|Oleskelutila|"+
+                "BR|BDRM|LR|DR|KIT|BATH|STOR|OFF|MECH|UTIL|CONF|"+
+                "Meeting room|Conference room|Mechanical room|Plant room|Electrical room|Utility room|Laundry room|Storage room|Changing room|Locker room|Staff room|Break room|Guest room|Restroom|Washroom|Classroom|Stairwell|Basement|Attic|Workshop|Warehouse|Study|Vestibule";
+        for (String word:extra.split("[|]")) ROOM_BY_KEY.put(fold(word),word);
         for (int i = 0; i < ROOM_NAMES.length; i++) {
             ROOM_BY_KEY.put(fold(ROOM_NAMES[i][0]), ROOM_NAMES[i][1]);
         }
