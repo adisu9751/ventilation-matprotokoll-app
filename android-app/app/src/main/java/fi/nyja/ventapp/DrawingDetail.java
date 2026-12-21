@@ -16,18 +16,19 @@ final class DrawingDetail {
     private final ProtocolRow row;
     private final ImageView image;
     private final TextView status;
-    private final AlertDialog dialog;
+    final LinearLayout body;
     private int request;
 
     DrawingDetail(Activity host, DrawingEntry source, ProtocolRow row) {
         this.host=host;
         this.entry=source;
         this.row=row;
-        LinearLayout body=new LinearLayout(host);
+        body=new LinearLayout(host);
         body.setOrientation(LinearLayout.VERTICAL);
         status=new TextView(host);
         status.setPadding(24,12,24,12);
-        status.setMaxLines(4);
+        status.setMaxLines(1);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.addView(status);
         image=new ImageView(host);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -45,13 +46,10 @@ final class DrawingDetail {
             button.setOnClickListener(v->load(span));
             controls.addView(button,new LinearLayout.LayoutParams(0,-2,1));
         }
-        dialog=new AlertDialog.Builder(host).setTitle("Sida "+row.page+" · "+row.room)
-                .setView(body).setPositiveButton("Tillbaka till rättning",null).create();
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.setOnDismissListener(d->{ request++; image.setImageDrawable(null); });
-        dialog.show();
-        dialog.getWindow().setLayout(-1,(int)(host.getResources().getDisplayMetrics().heightPixels*.86));
-        load(320);
+        body.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v) { load(320); }
+            public void onViewDetachedFromWindow(View v) { request++; image.setImageDrawable(null); }
+        });
     }
 
     private void load(float span) {
@@ -63,13 +61,13 @@ final class DrawingDetail {
             catch(Exception | OutOfMemoryError ex) { result=null; }
             Bitmap bitmap=result;
             host.runOnUiThread(()->{
-                if(id!=request || !dialog.isShowing() || host.isDestroyed()) {
+                if(id!=request || !body.isAttachedToWindow() || host.isDestroyed()) {
                     if(bitmap!=null) bitmap.recycle();
                     return;
                 }
                 image.setImageBitmap(bitmap);
                 status.setText(bitmap==null?"Kan inte öppna originalet. Läs in ritningen på nytt.":
-                        "Orange markering vid donet · Avläst text\n"+row.raw);
+                        "Avläst · "+row.raw);
             });
         }).start();
     }
@@ -108,14 +106,14 @@ final class DrawingDetail {
         float units=page!=null?1:Math.max(w,h)/1000f;
         float x=(float)row.mark().x*units,y=(float)row.mark().y*units;
         if(!(x>=0 && x<=w && y>=0 && y<=h)) throw new IOException();
-        int side=1440;
+        int side=1600,vertical=920;
         float scale=side/(span*units);
         int width=Math.round(w*scale),height=Math.round(h*scale);
-        int left=Math.round(x*scale)-side/2,top=Math.round(y*scale)-side/2;
+        int left=Math.round(x*scale)-side/2,top=Math.round(y*scale)-vertical/2;
         Matrix matrix=new Matrix();
         matrix.setScale(scale,scale);
         matrix.postTranslate(-left,-top);
-        Bitmap out=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+        Bitmap out=Bitmap.createBitmap(side,vertical,Bitmap.Config.ARGB_8888);
         out.eraseColor(Color.WHITE);
         Canvas canvas=new Canvas(out);
         if(page!=null) page.render(out,null,matrix,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
@@ -126,7 +124,7 @@ final class DrawingDetail {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(7);
         float radius=Math.max(50,side*13/span);
-        canvas.drawCircle(side/2,side/2,radius,p);
+        canvas.drawCircle(side/2,vertical/2,radius,p);
         return out;
     }
 }

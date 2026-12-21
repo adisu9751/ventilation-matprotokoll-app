@@ -20,6 +20,8 @@ public final class RowReviewActivity extends Activity {
     private ListView list;
     private Button save;
     private boolean busy;
+    private final Set<ProtocolRow> touched=Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<String> known=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
     private final Map<String,Boolean> updates=new HashMap<>();
     private VentCatalog catalog;
     private final Set<String> history=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -37,6 +39,7 @@ public final class RowReviewActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         catalog=VentNameStore.load(this);
         history.addAll(getSharedPreferences("room_history",0).getStringSet("names",Collections.emptySet()));
+        for(String label:history) known.add(ApprovedRows.name(label));
         state = ExtractionService.state();
         if (state.sheets == null || state.sheets.isEmpty()) { finish(); return; }
         LinearLayout root = new LinearLayout(this);
@@ -55,7 +58,7 @@ public final class RowReviewActivity extends Activity {
         if (names.size()==1) sheet.setVisibility(View.GONE);
         filter = new Spinner(this);
         filter.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Alla aktiva rader","Behöver granskas","Osäkra","Godkända","Rättade och tillagda","Borttagna"}));
+                new String[]{"Alla rader","Granska · med dina beslut","Osäkra","Godkända","Rättade och tillagda","Borttagna","Klara att godkänna","Endast ej granskade"}));
         filter.setSelection(1);
         root.addView(filter);
         root.addView(action("Rumslista",v->roomList(null)));
@@ -103,8 +106,10 @@ public final class RowReviewActivity extends Activity {
             page=r.page;
             if (r.deleted()) deleted++;
             if (r.decision.isEmpty()) left++;
-            if (r.deleted() != (mode==5)) continue;
-            if (mode==1 && !r.decision.isEmpty()) continue;
+            if (mode==5 && !r.deleted()) continue;
+            if (mode==1 && !r.decision.isEmpty() && !touched.contains(r)) continue;
+            if (mode==6 && !QuickReview.ready(r,known,catalog)) continue;
+            if (mode==7 && !r.decision.isEmpty()) continue;
             if (mode==3 && !r.decision.equals("ok") && !r.decision.equals("auto")) continue;
             if (mode==4 && !r.decision.equals("edit")) continue;
             boolean flag = r.unsure || room.isEmpty() || (r.exhaustName.isEmpty() && r.supplyName.isEmpty())
@@ -120,7 +125,35 @@ public final class RowReviewActivity extends Activity {
                     +(r.decision.isEmpty() && !r.unsureReason.isEmpty()?"\n"+r.unsureReason:""));
         }
         summary.setText((labels.isEmpty()?"Inga träffar":labels.size()+" visas")+"   ·   "+left+" kvar   ·   "+deleted+" borttagna");
-        list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels));
+        list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels){
+            @Override public View getView(int at,View recycled,ViewGroup parent) {
+                int index=indices.get(at);
+                ProtocolRow item=rows().get(index);
+                boolean done=!item.decision.isEmpty();
+                boolean ready=QuickReview.ready(item,known,catalog);
+                LinearLayout card=new LinearLayout(getContext());
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setBackgroundColor(item.deleted()?0xffffdddd:done?0xffd5f5df:ready?0xffedf5ff:0xfffff3d9);
+                TextView text=new TextView(getContext());
+                text.setTextColor(item.deleted()?0xff841b25:done?0xff09532b:0xff15283b);
+                text.setTextSize(15);
+                text.setPadding(24,28,12,28);
+                text.setText(getItem(at));
+                card.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+                card.setOnClickListener(v->choose(index));
+                if(ready || item.deleted()) {
+                    Button quick=action(ready?"Godkänn":"Återställ",v->{
+                        if(busy || index>=rows().size() || rows().get(index)!=item) return;
+                        replace(index,item.review(item.room,ready?"ok":item.decision.substring(1),item.page));
+                    });
+                    quick.setContentDescription(quick.getText()+" "+item.room+" "+item.exhaustName+item.supplyName);
+                    quick.setTextColor(0xffffffff);
+                    quick.setBackgroundColor(ready?0xff14683c:0xff902536);
+                    card.addView(quick);
+                }
+                return card;
+            }
+        });
         list.setSelection(Math.min(position,Math.max(0,labels.size()-1)));
     }
 
@@ -140,6 +173,8 @@ public final class RowReviewActivity extends Activity {
         }
         String key=ApprovedRows.key(item);
         if(key!=null && !item.deleted() && !item.decision.isEmpty()) updates.put(key,true);
+        touched.add(item);
+        if(!item.deleted() && !item.decision.isEmpty()) known.add(ApprovedRows.name(item.room));
         if (index<0) rows().add(item); else rows().set(index,item);
         edited.add(sheet.getSelectedItemPosition());
         refresh();
@@ -211,6 +246,8 @@ public final class RowReviewActivity extends Activity {
         body.setPadding(gap,gap/2,gap,0);
         body.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(body);
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
         Set<String> names=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (VentCatalog.Row n:supply?catalog.tilluftRows():catalog.franluftRows()) {
             if (n.enabled) names.add(n.key);
@@ -221,7 +258,8 @@ public final class RowReviewActivity extends Activity {
         if(index>=0) {
             int source=state.sheets.get(sheet.getSelectedItemPosition()).sourceIndex;
             if(r.mark()!=null && state.sources!=null && source>=0 && source<state.sources.size()) {
-                body.addView(action("Visa på ritning",v->new DrawingDetail(this,state.sources.get(source),r)));
+                DrawingDetail detail=new DrawingDetail(this,state.sources.get(source),r);
+                panel.addView(detail.body,new LinearLayout.LayoutParams(-1,0,46));
             } else {
                 TextView missing=new TextView(this);
                 missing.setText("Ingen säker position för raden. "+r.raw);
@@ -250,22 +288,40 @@ public final class RowReviewActivity extends Activity {
         Double previous=supply?r.supplyBehov:r.exhaustBehov;
         AutoCompleteTextView need=field(body,"Behov (l/s)",value(previous),null);
         need.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        AlertDialog.Builder builder=new AlertDialog.Builder(this)
-                .setTitle((supply?"Tilluft":"Frånluft")+(r.page>0?" · Sida "+r.page:""))
-                .setView(scroll).setNegativeButton("Avbryt",null).setPositiveButton(index<0?"Lägg till":"Godkänn",null);
-        if (index>=0) {
-            body.addView(action("Markera som ej granskad",null));
-            builder.setNeutralButton("Ta bort",(d,w)->replace(index,r.review(r.room,"-"+r.decision,r.page)));
-        }
-        AlertDialog dialog=builder.create();
+        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.getWindow().setGravity(Gravity.TOP);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                |WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        TextView heading=new TextView(this);
+        heading.setText((supply?"Tilluft":"Frånluft")+(r.page>0?" · Sida "+r.page:"")+"   "+r.room);
+        heading.setSingleLine();
+        heading.setPadding(gap,8,gap,8);
+        panel.addView(heading,0);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,54));
+        LinearLayout actions=new LinearLayout(this);
+        panel.addView(actions);
+        actions.addView(action("Avbryt",v->dialog.dismiss()),new LinearLayout.LayoutParams(0,-2,1));
+        if(index>=0) {
+            body.addView(action("Markera som ej granskad",v->{
+                replace(index,r.review(r.room,"",r.page)); dialog.dismiss();
+            }));
+            Button remove=action("Ta bort",v->{
+                replace(index,r.review(r.room,"-"+r.decision,r.page)); dialog.dismiss();
+            });
+            remove.setBackgroundColor(0xff982839);
+            remove.setTextColor(0xffffffff);
+            actions.addView(remove,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        Button approve=action(index<0?"Lägg till":"Godkänn",null);
+        approve.setBackgroundColor(0xff14683c);
+        approve.setTextColor(0xffffffff);
+        actions.addView(approve,new LinearLayout.LayoutParams(0,-2,1.2f));
+        panel.setId(View.generateViewId());
+        dialog.setContentView(panel);
+        panel.setFitsSystemWindows(true);
         dialog.show();
-        if (index>=0) body.getChildAt(body.getChildCount()-1).setOnClickListener(v->{
-            replace(index,r.review(r.room,"",r.page)); dialog.dismiss();
-        });
-        dialog.getButton(-1).setOnClickListener(v->{
+        dialog.getWindow().setLayout(-1,-1);
+        approve.setOnClickListener(v->{
             String place=room.getText().toString().trim();
             String key=VentCatalog.normalizeKey(name.getText().toString());
             if (place.isEmpty()) { room.setError("Ange rum"); return; }
@@ -276,6 +332,9 @@ public final class RowReviewActivity extends Activity {
             Double amount;
             try { amount=flow(need.getText().toString().trim()); }
             catch(NumberFormatException e) { need.setError("Ange exempelvis 12,5"); return; }
+            if(diameter==null) { message("Välj storlek"); return; }
+            if(amount==null || !(amount>0)) { need.setError("Ange behov över 0 l/s"); return; }
+            if(place.equalsIgnoreCase("okänt utrymme")) { room.setError("Ange rum"); return; }
             boolean changed=index<0 || !place.equals(r.room) || !key.equalsIgnoreCase(original)
                     || !Objects.equals(diameter,supply?r.supplySize:r.exhaustSize) || !Objects.equals(amount,previous);
             String status=changed || "edit".equals(r.decision)?"edit":"ok";
