@@ -21,16 +21,17 @@ public final class RoomScan {
         List<OcrToken> labels=new ArrayList<>(prepared);
         for (OcrToken t:raw) {
             String s=t.text.trim();
-            if (s.matches("[1-9]") || (CODE.matcher(s).matches() && !labels.contains(t))) labels.add(t);
+            if ((CODE.matcher(s).matches() || name(s,memory)
+                    || (s.matches(".*[0-9].*") && name(ApprovedRows.parts(s)[1],memory))) && !labels.contains(t)) labels.add(t);
         }
         // Join only dictionary phrases with a small physical gap on one baseline.
-        List<OcrToken> line=new ArrayList<>(raw);
-        Collections.sort(line,(a,b)->Double.compare(a.x,b.x));
-        for(int i=0;i<line.size();i++) {
-            OcrToken a=line.get(i);
+        List<OcrToken> byX=new ArrayList<>(raw);
+        Collections.sort(byX,(a,b)->Double.compare(a.x,b.x));
+        for(int i=0;i<byX.size();i++) {
+            OcrToken a=byX.get(i);
             if(a.w<=0 || a.h<=0 || !WORD.matcher(a.text.trim()).matches()) continue;
-            for(int j=i+1;j<line.size();j++) {
-                OcrToken b=line.get(j);
+            for(int j=i+1;j<byX.size();j++) {
+                OcrToken b=byX.get(j);
                 if(b.x-a.x>a.w/2+12*a.h) break;
                 double gap=b.x-a.x-(a.w+b.w)/2;
                 if(b.w<=0 || Math.abs(a.y-b.y)>.45*a.h || gap<-.2*a.h || gap>1.3*a.h) continue;

@@ -15,7 +15,7 @@ public class ApprovedRowsTest {
                 row("Kök",12.5).review("Kök","-ok",1));
         assertEquals(2,ApprovedRows.apply(rows,keys));
         assertEquals("202",ApprovedRows.parts(rows.get(0).room)[0]);
-        assertEquals(8,ReviewItems.excel(rows).size());
+        assertEquals(8,ReviewItems.split(ReviewItems.excel(rows)).size());
         assertEquals(0,ApprovedRows.apply(rows,Collections.emptySet()));
     }
     @Test public void languagesAndNumbers() {
